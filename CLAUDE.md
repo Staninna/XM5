@@ -41,8 +41,12 @@ rules below are enough to work safely.
 ## App rules
 
 - **No INTERNET permission.** Check the merged manifest after adding a dependency.
-- **Never disable the touch panel**, and never send a command for it.
-- Show only what the headset lists in its support tables.
+- The touch panel switch is shown only when the headset describes a general setting titled
+  `TOUCH_PANEL_SETTING`. With it off the headset ignores touches, so the switch is the way back on.
+- Show only what the headset lists in its support tables. Never send Sony's LOG or UPDT commands.
+- The log (`HeadsetRepository.log`) is in memory only; it leaves the phone only when the user shares it.
+- No firmware updates: the files come from Sony's servers, and a failed flash can brick the headset.
+- Setting labels live in `ui/SettingLabels.kt`; a key it doesn't know shows as readable text.
 - Settings live in `shared_prefs/xm5_settings.xml` and go into Seedvault backups
   (`res/xml/data_extraction_rules.xml`). The CompanionDeviceManager association does not survive a
   restore; the app shows the pairing step again when there is none.
@@ -57,9 +61,10 @@ commit above and apply the change here.
 | XM5 file | PairFree source |
 |---|---|
 | `sony/SonyFrame.kt`, `SonyNoise.kt`, `SonyEq.kt` | `android/protocol/.../protocol/sony/`, copied, package changed |
-| `sony/SonyControls.kt` | same folder, trimmed to `SonyAutoOff` |
+| `sony/SonyControls.kt`, `SonyEffects.kt` | same folder, copied; every key preset is selectable |
+| `sony/SonySettings.kt` | `Settings.kt` (the settings model), copied without `Setting.Text` and restart |
 | `sony/SonyTables.kt` | generated from PairFree's `data/sony` JSON by `tools/gen_sony_tables.py` (a port of its table generator) |
-| `sony/Xm5Session.kt` | adapted from `SonySession` |
+| `sony/Xm5Session.kt` | adapted from `SonySession`: every setting it offers, as one list of groups |
 | `bluetooth/SppLink.kt` | `android/app/.../bluetooth/SppLink.kt` |
 | `bluetooth/SonyGattLink.kt` | `GattLink.kt` plus the Sony `GattSpec` |
 | `bluetooth/HeadsetLinks.kt`, `Conversation.kt` | route choice and conversation adapted from `SonySpec.open` / `SonyModels.identify` |

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // From PairFree (https://github.com/Omega-Destroyer/PairFree, GPL-3.0-or-later), commit 401e377,
 // android/protocol/src/main/kotlin/io/github/omegadestroyer/pairfree/protocol/sony/SonyControls.kt.
-// Changed for XM5: the package name; only SonyAutoOff is kept, and its row (PairFree's Setting type) is left out.
+// Changed for XM5: the package name; every preset the headset offers a key can be picked (PairFree offers only
+// those that need nothing set up in Sony's app first).
 
 package io.github.staninna.xm5.sony
+
 
 /**
  * Automatic power-off (docs/sony/PROTOCOL.md section 7), as Sony's app reads and writes it: the earbuds list the
@@ -46,16 +48,13 @@ public data class SonyAutoOff(
         }
     }
 
-    /**
-     * The row as (the option held, the options offered), once the earbuds have said both what they offer and what
-     * is set. XM5: PairFree's `Setting.Choice` with the same content.
-     */
-    public val setting: Pair<String, List<String>>?
+    /** The row, once the earbuds have said both what they offer and what is set. */
+    public val setting: Setting.Choice?
         get() {
             val a = active ?: return null
             if (choices.isEmpty()) return null
             val shown = (choices + a).distinct().filter { it in OPTIONS }.sortedBy { ORDER.indexOf(it) }
-            return OPTIONS.getValue(a) to shown.map { OPTIONS.getValue(it) }
+            return Setting.Choice(KEY, OPTIONS[a], shown.map { OPTIONS.getValue(it) })
         }
 
     /** The message for [option] and the setting as it will be, as Sony's app writes it. */
@@ -97,6 +96,139 @@ public data class SonyAutoOff(
             tableSet == 1 -> SonyAutoOff(1, SET1_TYPE).takeIf { SonyFunction.Set1.AUTO_POWER_OFF in functions }
             SonyFunction.Set2.AUTO_POWER_OFF_WITH_WEARING_DETECTION in functions -> SonyAutoOff(2, SET2_TYPE_WEARING)
             SonyFunction.Set2.AUTO_POWER_OFF in functions -> SonyAutoOff(2, SET2_TYPE)
+            else -> null
+        }
+    }
+}
+
+/**
+ * The touch sensors' and buttons' functions (Sony's assignable settings, docs/sony/PROTOCOL.md section 7): the
+ * earbuds list each key with the presets it can take, and the setting holds one preset per key, in that order. Set 1
+ * sends it as SYSTEM type 6, set 2 as type 3, or 14 on models with limitations, whose list starts with one more byte.
+ * PairFree offers the presets that need nothing set up elsewhere; a key set to another (an assistant, Quick Access)
+ * shows it and keeps it until the user picks another.
+ */
+public data class SonyKeys(
+    val tableSet: Int,
+    val type: Int,
+    val keys: List<Key> = emptyList(),
+    val presets: List<Int>? = null,
+) {
+    /** One key: Sony's key id and the presets it can take. */
+    public data class Key(val id: Int, val offered: List<Int>)
+
+    public val requests: List<SonyOut>
+        get() = listOf(SonyOut.table1(SYSTEM_GET_CAPABILITY, type), SonyOut.table1(SYSTEM_GET_PARAM, type))
+
+    public fun read(p: ByteArray): SonyKeys? {
+        if (p.size < 3 || p.u8(1) != type) return null
+        return when (p.u8(0)) {
+            SYSTEM_RET_CAPABILITY -> capability(p)?.let { copy(keys = it) }
+            SYSTEM_RET_PARAM, SYSTEM_NTFY_PARAM -> {
+                val n = p.u8(2)
+                if (n < 1 || p.size != 3 + n) return null
+                copy(presets = (0 until n).map { p.u8(3 + it) })
+            }
+            else -> null
+        }
+    }
+
+    /** The keys the capability lists, each with its presets; null when the list does not parse. */
+    private fun capability(p: ByteArray): List<Key>? {
+        var at = if (tableSet == 2 && type == SET2_TYPE_LIMITED) 3 else 2
+        fun next(): Int? = if (at < p.size) p.u8(at++) else null
+        val count = next() ?: return null
+        val out = mutableListOf<Key>()
+        repeat(count) {
+            val id = next() ?: return null
+            next() ?: return null // touch sensor or button
+            next() ?: return null // its default preset
+            val presets = next() ?: return null
+            val offered = mutableListOf<Int>()
+            repeat(presets) {
+                offered += next() ?: return null
+                // Read each count before skipping: `at += next()` would add to `at` as it was before the read.
+                if (tableSet == 1) {
+                    val pairs = next() ?: return null
+                    at += 2 * pairs // action and function pairs
+                } else {
+                    val pairs = next() ?: return null
+                    val lists = next() ?: return null
+                    at += 2 * pairs
+                    repeat(lists) {
+                        at += 2 // action and function
+                        val functions = next() ?: return null
+                        at += functions // then the functions it can switch between
+                    }
+                }
+                if (at > p.size) return null
+            }
+            out += Key(id, offered)
+        }
+        return out.takeIf { at == p.size }
+    }
+
+    /** One row per key, once the earbuds have said both what each key can take and what it holds. */
+    public val settings: List<Setting.Choice>
+        get() {
+            val held = presets ?: return emptyList()
+            if (held.size != keys.size) return emptyList()
+            return keys.mapIndexed { i, k ->
+                val options = (k.offered.filter { it in SELECTABLE } + held[i]).distinct()
+                Setting.Choice(keyName(k.id), presetName(held[i]), options.map(::presetName))
+            }.distinctBy { it.key }
+        }
+
+    /** The message that gives the key behind [key] the preset named [option], and the setting as it will be. */
+    public fun set(key: String, option: String): Pair<SonyOut, SonyKeys>? {
+        val held = presets ?: return null
+        val i = keys.indexOfFirst { keyName(it.id) == key }.takeIf { it >= 0 && it < held.size } ?: return null
+        val preset = (listOf(held[i]) + keys[i].offered.filter { it in SELECTABLE }).firstOrNull { presetName(it) == option } ?: return null
+        val next = held.toMutableList().also { it[i] = preset }
+        return SonyOut.table1(SYSTEM_SET_PARAM, type, next.size, *next.toIntArray()) to copy(presets = next)
+    }
+
+    public companion object {
+        // Both table sets number the SYSTEM commands alike.
+        private const val SYSTEM_GET_CAPABILITY = SonyCommand.Set1.SYSTEM_GET_CAPABILITY
+        private const val SYSTEM_RET_CAPABILITY = SonyCommand.Set1.SYSTEM_RET_CAPABILITY
+        private const val SYSTEM_GET_PARAM = SonyCommand.Set1.SYSTEM_GET_PARAM
+        private const val SYSTEM_RET_PARAM = SonyCommand.Set1.SYSTEM_RET_PARAM
+        private const val SYSTEM_SET_PARAM = SonyCommand.Set1.SYSTEM_SET_PARAM
+        private const val SYSTEM_NTFY_PARAM = SonyCommand.Set1.SYSTEM_NTFY_PARAM
+
+        public const val SET1_TYPE: Int = 6
+        public const val SET2_TYPE: Int = 3
+        public const val SET2_TYPE_LIMITED: Int = 14
+
+        /** Sony's key ids (AssignableSettingsKey, Key) by the row each gets. */
+        private fun keyName(id: Int): String = when (id) {
+            0 -> "assign_left"
+            1 -> "assign_right"
+            2 -> "assign_custom"
+            3 -> "assign_c"
+            4, 5 -> "assign_nc_amb"
+            else -> "assign_$id"
+        }
+
+        /** Sony's presets (AssignableSettingsPreset, Preset) by name; the classic-only variants share their name. */
+        private val PRESETS = mapOf(
+            0x00 to "noise_control", 0x10 to "volume", 0x20 to "playback", 0x21 to "track", 0x22 to "playback_limited",
+            0x30 to "voice_assistant", 0x31 to "google_assistant", 0x39 to "google_assistant", 0x32 to "alexa", 0x40 to "alexa",
+            0x35 to "noise_control_quick_access", 0x43 to "noise_control_quick_access", 0x36 to "quick_access",
+            0x42 to "quick_access", 0x45 to "noise_control_mic", 0x46 to "listening_mode_quick_access",
+            0x47 to "noise_control_listening_mode", 0xFF to "none",
+        )
+
+        /** What XM5 lets the user pick: every preset Sony names (an assistant or Quick Access still needs Sony's app to set it up). */
+        private val SELECTABLE = PRESETS.keys
+
+        private fun presetName(id: Int): String = PRESETS[id] ?: ("other_" + id.toString(16).padStart(2, '0'))
+
+        public fun of(tableSet: Int, functions: Set<Int>): SonyKeys? = when {
+            tableSet == 1 -> SonyKeys(1, SET1_TYPE).takeIf { SonyFunction.Set1.ASSIGNABLE_SETTINGS in functions }
+            SonyFunction.Set2.ASSIGNABLE_SETTING_WITH_LIMITATION in functions -> SonyKeys(2, SET2_TYPE_LIMITED)
+            SonyFunction.Set2.ASSIGNABLE_SETTING in functions -> SonyKeys(2, SET2_TYPE)
             else -> null
         }
     }

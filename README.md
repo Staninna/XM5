@@ -1,7 +1,7 @@
 # XM5
 
-A small, modern control app for the Sony WH-1000XM5 headphones. It does a handful of things and
-needs no account, no internet and no Sony app.
+A small, modern control app for the Sony WH-1000XM5 headphones. It shows every setting the headset
+offers and needs no account and no internet.
 
 ## What it does
 
@@ -12,8 +12,17 @@ needs no account, no internet and no Sony app.
   the headset turns it on, and counts how often it did. Switch the watchdog off to get a plain
   Speak-to-Chat switch instead.
 - **Equalizer:** the headset's presets, your own 5-band curve and Clear Bass.
-- **Automatic power off** when you take the headset off, as one switch.
-- Only features your headset reports are shown.
+- **Every other setting the headset lists**, in the same list: ambient sound level, voice focus,
+  wind noise reduction, NC Optimizer, DSEE Extreme, what the buttons do, pause when taken off,
+  connection quality, LE Audio, automatic power off, voice guidance, the volume limit, the general
+  switches such as connecting to two devices and the touch panel, and turning the headset off.
+- Only features your headset reports are shown. Sony's own logging and telemetry commands are
+  never sent.
+- **Log:** every message XM5 and the headset exchange, named by Sony's command name. It stays in
+  the phone's memory until you share it or close the app.
+
+Firmware updates need Sony's app: the update files come from Sony's servers, XM5 has no internet
+access, and a failed update can break the headset.
 
 The Speak-to-Chat messages follow Sony's app and PairFree's tests. PairFree has a capture of the
 read from the WF-1000XM5 earbuds, not from the WH-1000XM5, so this part is the least proven.
@@ -48,9 +57,9 @@ XM5 is free software under the GNU General Public License version 3 or later (se
 The Sony protocol code comes from [PairFree](https://github.com/Omega-Destroyer/PairFree)
 (GPL-3.0-or-later), commit `401e377`. Copied and adapted files keep PairFree's headers:
 
-- Copied: `sony/SonyFrame.kt`, `sony/SonyNoise.kt`, `sony/SonyEq.kt`, the Sony data files in
-  `app/src/test/resources/sony/`.
-- Trimmed or adapted: `sony/SonyControls.kt`, `sony/Xm5Session.kt`, `bluetooth/SppLink.kt`,
+- Copied: `sony/SonyFrame.kt`, `sony/SonyNoise.kt`, `sony/SonyEq.kt`, `sony/SonyControls.kt`,
+  `sony/SonyEffects.kt`, `sony/SonySettings.kt`, the Sony data files in `app/src/test/resources/sony/`.
+- Adapted: `sony/Xm5Session.kt`, `bluetooth/SppLink.kt`,
   `bluetooth/SonyGattLink.kt`, `bluetooth/HeadsetLinks.kt`, `bluetooth/Conversation.kt`.
 - Generated from PairFree's data: `sony/SonyTables.kt` (by `tools/gen_sony_tables.py`, a port of
   PairFree's generator).

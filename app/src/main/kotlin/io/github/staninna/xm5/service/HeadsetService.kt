@@ -18,6 +18,7 @@ import io.github.staninna.xm5.bluetooth.HeadsetLinks
 import io.github.staninna.xm5.data.HeadsetControl
 import io.github.staninna.xm5.data.Link
 import io.github.staninna.xm5.data.LiveState
+import io.github.staninna.xm5.sony.SettingChange
 import io.github.staninna.xm5.sony.SonyOut
 import io.github.staninna.xm5.sony.SpeakToChatWatchdog
 import io.github.staninna.xm5.sony.Xm5Session
@@ -99,11 +100,20 @@ class HeadsetService : Service() {
             val device = HeadsetLinks.device(this, address) ?: break
             publish(Link.CONNECTING, null)
             try {
-                val opened = HeadsetLinks.open(this, device) { Log.i(TAG, it) }
+                val opened = HeadsetLinks.open(this, device) {
+                    Log.i(TAG, it)
+                    app.repository.log(it)
+                }
+                app.repository.log("connected over ${opened.route}, table set ${opened.tableSet}")
                 failures = 0
                 route = opened.route
                 val session = Xm5Session(opened.tableSet)
-                val c = Conversation(opened.link, session, onState = { publish(Link.CONNECTED, session) }, onSpeakToChat = ::onSpeakToChat)
+                val c = Conversation(
+                    opened.link, session,
+                    onState = { publish(Link.CONNECTED, session) },
+                    onSpeakToChat = ::onSpeakToChat,
+                    log = app.repository::log,
+                )
                 conversation = c
                 publish(Link.CONNECTED, session)
                 c.run()
@@ -112,6 +122,7 @@ class HeadsetService : Service() {
             } catch (e: Exception) {
                 Log.i(TAG, "connection ended: ${e.javaClass.simpleName}: ${e.message}")
                 ended = e.message ?: e.javaClass.simpleName
+                app.repository.log("connection ended: $ended")
             }
             conversation = null
             route = null
@@ -137,6 +148,7 @@ class HeadsetService : Service() {
         val action = watchdog.onReading(on, app.settings.keepSpeakToChatOff.value, SystemClock.elapsedRealtime())
         if (action is SpeakToChatWatchdog.Action.TurnOff) {
             Log.i(TAG, "Speak-to-Chat was on: turning it off")
+            app.repository.log("Speak-to-Chat was on: the watchdog turns it off")
             send(c, c.session.setSpeakToChat(false))
             if (action.newIncident) app.settings.countTurnOff()
         }
@@ -155,7 +167,13 @@ class HeadsetService : Service() {
 
         override fun setNoiseCancelling(on: Boolean) = act { it.session.setNoiseCancelling(on) }
         override fun setSpeakToChat(on: Boolean) = act { it.session.setSpeakToChat(on) }
-        override fun setAutoPowerOff(on: Boolean) = act { it.session.setAutoPowerOff(on) }
+        override fun change(change: SettingChange) {
+            scope.launch {
+                val c = conversation ?: return@launch
+                c.session.change(change)?.forEach(c::enqueue)
+                publish(Link.CONNECTED, c.session)
+            }
+        }
         override fun eqPreset(id: Int) = act { it.session.eqPreset(id) }
         override fun eqCurve(gains: List<Int>) = act { it.session.eqCurve(gains) }
         override fun eqClearBass(level: Int) = act { it.session.eqClearBass(level) }

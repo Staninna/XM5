@@ -85,7 +85,9 @@ class SonyProtocolTest {
             val s = Xm5Session(3 - expected)
             s.receive(SonyMessage(SonyWire.TABLE1, 0, hex(case.getString("payload"))))
             assertEquals(case.getString("model"), expected, s.tableSet)
-            assertEquals(listOf(out(0x04, 0x01), out(0x04, 0x02), out(0x06, 0x00)), s.takeOutbox())
+            // Set 2 also asks table 2 for its functions.
+            val table2 = if (expected == 2) listOf(out(0x06, 0x00, table = 2)) else emptyList()
+            assertEquals(listOf(out(0x04, 0x01), out(0x04, 0x02), out(0x06, 0x00)) + table2, s.takeOutbox())
         }
     }
 

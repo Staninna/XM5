@@ -4,6 +4,7 @@ package io.github.staninna.xm5.ui
 import android.Manifest
 import android.bluetooth.BluetoothDevice
 import android.companion.CompanionDeviceManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -17,7 +18,9 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.staninna.xm5.R
 import io.github.staninna.xm5.data.Link
+import io.github.staninna.xm5.sony.SettingChange
 import io.github.staninna.xm5.service.HeadsetService
 import io.github.staninna.xm5.xm5
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +57,7 @@ class MainActivity : ComponentActivity() {
                     live = app.repository.state,
                     keepSpeakToChatOff = app.settings.keepSpeakToChatOff,
                     turnedOffCount = app.settings.turnedOffCount,
+                    log = app.repository.log,
                     actions = actions,
                 )
             }
@@ -105,7 +109,18 @@ class MainActivity : ComponentActivity() {
         override fun connect() = connectIfNeeded()
         override fun setNoiseCancelling(on: Boolean) { xm5?.repository?.control?.setNoiseCancelling(on) }
         override fun setSpeakToChat(on: Boolean) { xm5?.repository?.control?.setSpeakToChat(on) }
-        override fun setAutoPowerOff(on: Boolean) { xm5?.repository?.control?.setAutoPowerOff(on) }
+        override fun change(change: SettingChange) { xm5?.repository?.control?.change(change) }
+        override fun clearLog() { xm5?.repository?.clearLog() }
+
+        override fun shareLog() {
+            val lines = xm5?.repository?.log?.value ?: return
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.log_subject))
+                putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n"))
+            }
+            startActivity(Intent.createChooser(send, getString(R.string.log_share)))
+        }
         override fun eqPreset(id: Int) { xm5?.repository?.control?.eqPreset(id) }
         override fun eqCurve(gains: List<Int>) { xm5?.repository?.control?.eqCurve(gains) }
         override fun eqClearBass(level: Int) { xm5?.repository?.control?.eqClearBass(level) }
@@ -129,7 +144,9 @@ interface Actions {
     fun setNoiseCancelling(on: Boolean)
     fun setSpeakToChat(on: Boolean)
     fun setKeepSpeakToChatOff(on: Boolean)
-    fun setAutoPowerOff(on: Boolean)
+    fun change(change: SettingChange)
+    fun clearLog()
+    fun shareLog()
     fun eqPreset(id: Int)
     fun eqCurve(gains: List<Int>)
     fun eqClearBass(level: Int)

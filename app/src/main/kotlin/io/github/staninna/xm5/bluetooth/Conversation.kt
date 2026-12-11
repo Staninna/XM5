@@ -2,6 +2,8 @@
 package io.github.staninna.xm5.bluetooth
 
 import io.github.staninna.xm5.sony.HeadsetState
+import io.github.staninna.xm5.sony.SonyNames
+import io.github.staninna.xm5.sony.SonyWire
 import io.github.staninna.xm5.sony.SonyOut
 import io.github.staninna.xm5.sony.Xm5Session
 import kotlinx.coroutines.channels.Channel
@@ -43,6 +45,8 @@ class Conversation(
     private val pollMs: Long = 30_000,
     /** How many polls between two Speak-to-Chat re-reads. */
     private val speakToChatEvery: Int = 2,
+    /** Each message sent and received, for the log. */
+    private val log: (String) -> Unit = {},
 ) {
     private val queue = Channel<SonyOut>(Channel.UNLIMITED)
     private val acks = Channel<Unit>(Channel.CONFLATED)
@@ -70,6 +74,9 @@ class Conversation(
     private suspend fun readLoop() {
         link.reads().collect { bytes ->
             val fed = session.feed(bytes)
+            for (m in fed.messages) if (m.dataType != SonyWire.ACK) {
+                log("<- " + SonyNames.describe(session.tableSet, if (m.dataType == SonyWire.TABLE2) 2 else 1, m.payload))
+            }
             for (ack in fed.replies) link.send(ack)
             if (fed.acked) acks.trySend(Unit)
             session.takeOutbox().forEach(::enqueue)
@@ -86,6 +93,7 @@ class Conversation(
             while (acks.tryReceive().isSuccess) Unit
             var answered = false
             for (attempt in 0..resends) {
+                log((if (attempt == 0) "-> " else "-> again: ") + SonyNames.describe(session.tableSet, out.table, out.payload))
                 link.send(frame)
                 if (withTimeoutOrNull(replyMs) { acks.receive() } != null) {
                     answered = true

@@ -2,6 +2,10 @@
 package io.github.staninna.xm5.data
 
 import io.github.staninna.xm5.sony.HeadsetState
+import io.github.staninna.xm5.sony.SettingChange
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,7 +28,8 @@ data class LiveState(
 interface HeadsetControl {
     fun setNoiseCancelling(on: Boolean)
     fun setSpeakToChat(on: Boolean)
-    fun setAutoPowerOff(on: Boolean)
+    /** Any setting from the settings list. */
+    fun change(change: SettingChange)
     fun eqPreset(id: Int)
     fun eqCurve(gains: List<Int>)
     fun eqClearBass(level: Int)
@@ -48,5 +53,28 @@ class HeadsetRepository {
 
     fun attach(control: HeadsetControl?) {
         this.control = control
+    }
+
+    private val _log = MutableStateFlow<List<String>>(emptyList())
+
+    /**
+     * What XM5 and the headset said to each other, newest last, at most [LOG_LINES] lines. It stays in memory on
+     * the phone: nothing is written to disk or sent anywhere unless the user shares it.
+     */
+    val log: StateFlow<List<String>> = _log.asStateFlow()
+
+    private val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT)
+
+    fun log(line: String) {
+        val stamped = "${synchronized(time) { time.format(Date()) }} $line"
+        synchronized(_log) { _log.value = (_log.value + stamped).takeLast(LOG_LINES) }
+    }
+
+    fun clearLog() {
+        synchronized(_log) { _log.value = emptyList() }
+    }
+
+    companion object {
+        const val LOG_LINES = 2_000
     }
 }

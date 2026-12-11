@@ -71,6 +71,7 @@ fun Xm5Screen(
     live: StateFlow<LiveState>,
     keepSpeakToChatOff: StateFlow<Boolean>,
     turnedOffCount: StateFlow<Int>,
+    log: StateFlow<List<String>>,
     actions: Actions,
 ) {
     val s by setup.collectAsState()
@@ -83,7 +84,7 @@ fun Xm5Screen(
         !s.paired -> Page.PAIR
         else -> page
     }
-    BackHandler(enabled = step == Page.EQ) { page = Page.HOME }
+    BackHandler(enabled = step == Page.EQ || step == Page.LOG) { page = Page.HOME }
     AnimatedContent(targetState = step, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { p ->
         when (p) {
             Page.PERMISSION -> SetupStep(
@@ -93,13 +94,17 @@ fun Xm5Screen(
                 onClick = actions::askPermissions,
             )
             Page.PAIR -> PairStep(actions)
-            Page.HOME -> HomeScreen(state, keep, count, actions, openEq = { page = Page.EQ })
+            Page.HOME -> HomeScreen(state, keep, count, actions, openEq = { page = Page.EQ }, openLog = { page = Page.LOG })
             Page.EQ -> EqScreen(state.headset?.eq, actions, back = { page = Page.HOME })
+            Page.LOG -> {
+                val lines by log.collectAsState()
+                LogScreen(lines, actions, back = { page = Page.HOME })
+            }
         }
     }
 }
 
-private enum class Page { PERMISSION, PAIR, HOME, EQ }
+private enum class Page { PERMISSION, PAIR, HOME, EQ, LOG }
 
 @Composable
 private fun SetupStep(title: String, body: String, button: String, onClick: () -> Unit, extra: @Composable () -> Unit = {}) {
@@ -151,7 +156,7 @@ private fun PairStep(actions: Actions) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeScreen(state: LiveState, keepOff: Boolean, count: Int, actions: Actions, openEq: () -> Unit) {
+private fun HomeScreen(state: LiveState, keepOff: Boolean, count: Int, actions: Actions, openEq: () -> Unit, openLog: () -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -179,16 +184,7 @@ private fun HomeScreen(state: LiveState, keepOff: Boolean, count: Int, actions: 
                         }
                     }
                 }
-                h.autoPowerOff?.let { on ->
-                    Group {
-                        SwitchRow(
-                            title = stringResource(R.string.auto_off_title),
-                            body = stringResource(R.string.auto_off_body),
-                            checked = on,
-                            onChange = actions::setAutoPowerOff,
-                        )
-                    }
-                }
+                SettingsList(h.groups, actions::change)
                 Text(
                     listOfNotNull(h.modelName, h.firmware?.let { stringResource(R.string.firmware, it) }, state.route).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
@@ -196,6 +192,20 @@ private fun HomeScreen(state: LiveState, keepOff: Boolean, count: Int, actions: 
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
             }
+            Group {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.log_title)) },
+                    supportingContent = { Text(stringResource(R.string.log_body)) },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    modifier = Modifier.toggleable(value = false, role = Role.Button) { openLog() },
+                )
+            }
+            Text(
+                stringResource(R.string.firmware_updates),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
             Spacer(Modifier.height(24.dp))
         }
     }

@@ -29,7 +29,8 @@ private class FakeHeadset(private val acknowledge: Boolean, private val answers:
     override suspend fun send(frame: ByteArray) {
         for (m in parser.feed(frame)) {
             if (m.dataType == SonyWire.ACK) continue
-            val hex = m.payload.joinToString(" ") { "%02x".format(it) }
+            // Table 2 messages are marked; the script answers table 1 only.
+            val hex = (if (m.dataType == SonyWire.TABLE1) "" else "T2 ") + m.payload.joinToString(" ") { "%02x".format(it) }
             sent += hex
             if (!acknowledge) continue
             incoming.trySend(SonyFrame.ack(m.seq))
@@ -82,7 +83,7 @@ class ConversationTest {
         link.incoming.close()
         advanceUntilIdle()
         assertTrue(run.await().isFailure)
-        assertEquals(listOf("00 00", "04 01", "04 02", "06 00", "f6 0c", "f8 0c 01 01"), link.sent)
+        assertEquals(listOf("00 00", "04 01", "04 02", "06 00", "T2 06 00", "f6 0c", "f8 0c 01 01"), link.sent)
         assertEquals(listOf(true), readings)
     }
 }

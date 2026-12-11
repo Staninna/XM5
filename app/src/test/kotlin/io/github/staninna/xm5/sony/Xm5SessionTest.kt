@@ -52,11 +52,12 @@ class Xm5SessionTest {
         assertNull(s.speakToChatRequest())
         assertNull(s.setSpeakToChat(false))
         assertNull(s.setNoiseCancelling(true))
-        assertNull(s.setAutoPowerOff(true))
+        assertNull(s.change(SettingChange.Choice(SonyAutoOff.KEY, "never")))
+        assertNull(s.change(SettingChange.Toggle(Xm5Session.GS_KEY + "TOUCH_PANEL_SETTING", false)))
         assertNull(s.eqPreset(0x10))
         assertNull(s.state.noiseCancelling)
         assertNull(s.state.eq)
-        assertNull(s.state.autoPowerOff)
+        assertTrue(s.state.groups.isEmpty())
     }
 
     @Test
@@ -130,29 +131,25 @@ class Xm5SessionTest {
         assertEquals(out(0xF8, 0x02, 0x00, 0x01), s.setSpeakToChat(true))
     }
 
+    /** The setting with [key], or null. */
+    private fun Xm5Session.setting(key: String): Setting? = state.groups.flatMap { it.settings }.firstOrNull { it.key == key }
+
+    private fun Xm5Session.autoOff(): String? = (setting(SonyAutoOff.KEY) as? Setting.Choice)?.value
+
     @Test
-    fun autoPowerOffIsASwitch() {
+    fun autoPowerOffIsAChoice() {
         val s = set2(f.AUTO_POWER_OFF, f.AUTO_POWER_OFF_WITH_WEARING_DETECTION)
         assertEquals(listOf(out(0x20, 0x05), out(0x26, 0x05)), s.takeOutbox())
-        assertNull("nothing until the headset answers", s.state.autoPowerOff)
+        assertNull("nothing until the headset answers", s.autoOff())
         // The WF-1000XM5 report: when taken off and never.
         s.receive(message(0x21, 0x05, 0x02, 0x10, 0x11))
         s.receive(message(0x27, 0x05, 0x10, 0x00))
-        assertEquals(true, s.state.autoPowerOff)
-        assertEquals(out(0x28, 0x05, 0x11, 0x00), s.setAutoPowerOff(false))
-        assertEquals(false, s.state.autoPowerOff)
-        assertEquals(out(0x28, 0x05, 0x10, 0x00), s.setAutoPowerOff(true))
-        s.receive(message(0x29, 0x05, 0x11, 0x00))
-        assertEquals("a notification updates it", false, s.state.autoPowerOff)
-    }
-
-    @Test
-    fun autoPowerOffWithTimesTakesWhenTakenOff() {
-        val s = set2(f.AUTO_POWER_OFF_WITH_WEARING_DETECTION)
-        s.receive(message(0x21, 0x05, 0x04, 0x00, 0x04, 0x10, 0x11))
-        s.receive(message(0x27, 0x05, 0x11, 0x04))
-        assertEquals(false, s.state.autoPowerOff)
-        assertEquals(out(0x28, 0x05, 0x10, 0x04), s.setAutoPowerOff(true))
+        assertEquals("when_taken_off", s.autoOff())
+        assertEquals(listOf(out(0x28, 0x05, 0x11, 0x00)), s.change(SettingChange.Choice(SonyAutoOff.KEY, "never")))
+        assertEquals("never", s.autoOff())
+        s.receive(message(0x29, 0x05, 0x10, 0x00))
+        assertEquals("a notification updates it", "when_taken_off", s.autoOff())
+        assertNull("only what the headset offers", s.change(SettingChange.Choice(SonyAutoOff.KEY, "5")))
     }
 
     @Test
@@ -201,6 +198,42 @@ class Xm5SessionTest {
         // Their ACK answers the message waiting.
         s.bytes(out(0xF6, 0x0C))
         assertTrue(s.feed(SonyFrame.build(SonyWire.ACK, 1, ByteArray(0))).acked)
+    }
+
+    @Test
+    fun generalSettingsAreSwitches() {
+        // From PairFree's generalSettings case: two general settings, described in English, then their values.
+        val s = set2(f.GENERAL_SETTING_1, f.GENERAL_SETTING_2)
+        assertEquals(listOf(out(0xD0, 0xD1, 0x01), out(0xD0, 0xD2, 0x01)), s.takeOutbox())
+        val multipoint = "MULTIPOINT_SETTING".encodeToByteArray().map { it.toInt() }
+        s.receive(message(0xD1, 0xD1, 0x00, 0x01, multipoint.size, *multipoint.toIntArray(), 0x00))
+        assertEquals(listOf(out(0xD6, 0xD1)), s.takeOutbox())
+        val touch = "TOUCH_PANEL_SETTING".encodeToByteArray().map { it.toInt() }
+        s.receive(message(0xD1, 0xD2, 0x00, 0x01, touch.size, *touch.toIntArray(), 0x00))
+        assertEquals(listOf(out(0xD6, 0xD2)), s.takeOutbox())
+        val key = Xm5Session.GS_KEY + "TOUCH_PANEL_SETTING"
+        assertNull(s.setting(key))
+        s.receive(message(0xD7, 0xD2, 0x00, 0x00))
+        assertEquals("0 is on", true, (s.setting(key) as Setting.Toggle).on)
+        assertEquals(listOf(out(0xD8, 0xD2, 0x00, 0x01)), s.change(SettingChange.Toggle(key, false)))
+        assertEquals(false, (s.setting(key) as Setting.Toggle).on)
+        s.receive(message(0xD9, 0xD2, 0x00, 0x00))
+        assertEquals("the headset's notification", true, (s.setting(key) as Setting.Toggle).on)
+        s.receive(message(0xD7, 0xD1, 0x00, 0x01))
+        assertEquals(false, (s.setting(Xm5Session.GS_KEY + "MULTIPOINT_SETTING") as Setting.Toggle).on)
+    }
+
+    @Test
+    fun theNoiseModeIsAChoice() {
+        val s = set2(f.MODE_NC_ASM_NOISE_CANCELLING_DUAL_AMBIENT_SOUND_MODE_LEVEL_ADJUSTMENT)
+        s.takeOutbox()
+        assertNull(s.change(SettingChange.Choice(Xm5Session.NOISE_MODE_KEY, "nonsense")))
+    }
+
+    @Test
+    fun theLogNamesCommands() {
+        val line = SonyNames.describe(2, 1, byteArrayOf(0x22, 0x00))
+        assertTrue(line, line.isNotBlank() && line.contains("22 00", ignoreCase = true))
     }
 }
 

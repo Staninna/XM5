@@ -49,8 +49,6 @@
     <string name="clear_bass">Clear Bass</string>
     <string name="clear_bass_body">More or less bass, without muddying the rest.</string>
 
-    <string name="auto_off_title">Automatic power off</string>
-    <string name="auto_off_body">Turns the headset off when you are not wearing it.</string>
 
     <string name="channel_headset">Headset</string>
     <string name="channel_headset_description">Noise cancelling and battery while the headset is connected</string>
