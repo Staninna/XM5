@@ -9,7 +9,7 @@
     <string name="setup_permission_body">XM5 needs the Nearby devices permission to talk to your WH-1000XM5 over Bluetooth. Allow notifications too, so XM5 can show the noise cancelling switch and the battery while the headset is connected.</string>
     <string name="setup_permission_button">Allow</string>
     <string name="setup_pair_title">Pair with your WH-1000XM5</string>
-    <string name="setup_pair_body">Turn the headset on and keep it close. Android will look for it and ask you to confirm. After that, XM5 connects by itself whenever the headset connects to your phone.</string>
+    <string name="setup_pair_body">Turn the headset on and keep it close. Android will find it and ask you to confirm. If the headset isn\'t paired with this phone yet, turn it off and hold the power button for about 5 seconds to put it in pairing mode. After that, XM5 connects by itself whenever the headset connects to your phone.</string>
     <string name="setup_pair_button">Find my headset</string>
 
     <string name="state_connected">Connected</string>

@@ -2,6 +2,7 @@
 package io.github.staninna.xm5.data
 
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.companion.AssociationInfo
 import android.companion.AssociationRequest
 import android.companion.BluetoothDeviceFilter
@@ -39,6 +40,9 @@ class Pairing(private val context: Context) {
         val cdm = cdm ?: return onFailure("This phone has no companion device support.")
         val filter = BluetoothDeviceFilter.Builder()
             .setNamePattern(Pattern.compile(NAME_PATTERN))
+            // A headset already paired and connected is not discoverable, so a scan never finds it. Android only
+            // matches paired devices when the filter names an address: give it the paired WH-1000XM5's, if any.
+            .apply { bondedHeadset()?.let { setAddress(it) } }
             .build()
         val request = AssociationRequest.Builder()
             .addDeviceFilter(filter)
@@ -58,6 +62,16 @@ class Pairing(private val context: Context) {
                 override fun onFailure(error: CharSequence?) = onFailure(error?.toString() ?: "No headset found.")
             }, Handler(Looper.getMainLooper()))
         }
+    }
+
+    /** The address of a WH-1000XM5 already paired with this phone, or null. */
+    private fun bondedHeadset(): String? = try {
+        context.getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices
+            ?.map { it.address to it.name }
+            ?.let(::pickHeadset)
+    } catch (e: SecurityException) {
+        Log.w(TAG, "no permission to list paired devices", e)
+        null
     }
 
     /** After the dialog: bonds the headset if it is not yet, and has Android report when it comes and goes. */
@@ -93,5 +107,11 @@ class Pairing(private val context: Context) {
 
         /** The headset's Bluetooth name; not its LE Audio side, whose name starts with `LE_`. */
         const val NAME_PATTERN = "^(?!LE_).*WH-1000XM5.*$"
+
+        private val NAME_REGEX = Regex(NAME_PATTERN)
+
+        /** The first (address, name) pair whose name is the headset's, or null. */
+        fun pickHeadset(devices: List<Pair<String, String?>>): String? =
+            devices.firstOrNull { (_, name) -> name != null && NAME_REGEX.matches(name) }?.first
     }
 }
