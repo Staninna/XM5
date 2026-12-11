@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.staninna.xm5.bluetooth
+
+import io.github.staninna.xm5.sony.HeadsetState
+import io.github.staninna.xm5.sony.SonyOut
+import io.github.staninna.xm5.sony.Xm5Session
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+
+/** A control channel to the headset: the classic serial channel, or Sony's GATT service. */
+interface ControlLink {
+    /** Opens the channel; throws an IOException when it does not open. */
+    suspend fun connect()
+
+    suspend fun send(frame: ByteArray)
+
+    /** The bytes of each read, as they come. Ends with an IOException when the channel closes. */
+    fun reads(): Flow<ByteArray>
+
+    fun close()
+}
+
+/**
+ * Runs one [Xm5Session] over a [ControlLink], as PairFree's conversation loop does for Sony: one message in flight,
+ * each waiting [replyMs] for its acknowledgement and sent again up to [resends] times. A message never acknowledged
+ * leaves the two sides' sequence numbers in doubt, so the channel closes (an IOException), as Sony's app does.
+ *
+ * Everything here, and every call into [session], must run on one thread (the caller's single-threaded dispatcher).
+ */
+class Conversation(
+    private val link: ControlLink,
+    val session: Xm5Session,
+    private val onState: (HeadsetState) -> Unit,
+    /** Each Speak-to-Chat reading the headset sent. */
+    private val onSpeakToChat: (Boolean) -> Unit,
+    private val replyMs: Long = 750,
+    private val resends: Int = 10,
+    private val pollMs: Long = 30_000,
+    /** How many polls between two Speak-to-Chat re-reads. */
+    private val speakToChatEvery: Int = 2,
+) {
+    private val queue = Channel<SonyOut>(Channel.UNLIMITED)
+    private val acks = Channel<Unit>(Channel.CONFLATED)
+
+    /** Queues [out] to send; drops what the session refuses (firmware update, test, logs). */
+    fun enqueue(out: SonyOut?) {
+        if (out != null && session.allowed(out)) queue.trySend(out)
+    }
+
+    /** Talks over the open link until it closes; always ends with an exception, and closes the link. */
+    suspend fun run(): Nothing {
+        try {
+            coroutineScope {
+                launch { readLoop() }
+                launch { pollLoop() }
+                session.start().forEach(::enqueue)
+                sendLoop()
+            }
+        } finally {
+            queue.close()
+            link.close()
+        }
+    }
+
+    private suspend fun readLoop() {
+        link.reads().collect { bytes ->
+            val fed = session.feed(bytes)
+            for (ack in fed.replies) link.send(ack)
+            if (fed.acked) acks.trySend(Unit)
+            session.takeOutbox().forEach(::enqueue)
+            if (fed.changed) onState(session.state)
+            session.takeSpeakToChatReadings().forEach(onSpeakToChat)
+        }
+        throw IOException("channel closed")
+    }
+
+    private suspend fun sendLoop(): Nothing {
+        for (out in queue) {
+            val frame = session.bytes(out)
+            // A stale ACK must not answer this message.
+            while (acks.tryReceive().isSuccess) Unit
+            var answered = false
+            for (attempt in 0..resends) {
+                link.send(frame)
+                if (withTimeoutOrNull(replyMs) { acks.receive() } != null) {
+                    answered = true
+                    break
+                }
+            }
+            if (!answered) throw IOException("no acknowledgement after ${resends + 1} tries")
+        }
+        throw IOException("queue closed")
+    }
+
+    /** The battery now and then (changes also arrive as notifications), and Speak-to-Chat as the watchdog's safety net. */
+    private suspend fun pollLoop() {
+        var n = 0
+        while (true) {
+            delay(pollMs)
+            n++
+            session.batteryRequests().forEach(::enqueue)
+            if (n % speakToChatEvery == 0) enqueue(session.speakToChatRequest())
+        }
+    }
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Seedvault reads only device-transfer; both sections keep the same rules. Everything goes in: the app's
+     settings (shared_prefs/xm5_settings.xml). The pairing is a companion device association held by Android,
+     which a restore does not bring back: the app then shows the pairing step again. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

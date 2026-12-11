@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XM5</string>
+    <string name="headset_name">WH-1000XM5</string>
+    <string name="back">Back</string>
+    <string name="percent">%1$d%%</string>
+
+    <string name="setup_permission_title">Talk to your headset</string>
+    <string name="setup_permission_body">XM5 needs the Nearby devices permission to talk to your WH-1000XM5 over Bluetooth. Allow notifications too, so XM5 can show the noise cancelling switch and the battery while the headset is connected.</string>
+    <string name="setup_permission_button">Allow</string>
+    <string name="setup_pair_title">Pair with your WH-1000XM5</string>
+    <string name="setup_pair_body">Turn the headset on and keep it close. Android will look for it and ask you to confirm. After that, XM5 connects by itself whenever the headset connects to your phone.</string>
+    <string name="setup_pair_button">Find my headset</string>
+
+    <string name="state_connected">Connected</string>
+    <string name="state_connecting">Connecting…</string>
+    <string name="state_disconnected">Not connected</string>
+    <string name="disconnected_hint">Turn on your headset. XM5 connects by itself when your phone does.</string>
+    <string name="reading_headset">Reading your headset…</string>
+    <string name="connect_now">Connect now</string>
+    <string name="battery_level">Battery %1$d%%</string>
+    <string name="battery_charging">Battery %1$d%%, charging</string>
+    <string name="firmware">firmware %1$s</string>
+
+    <string name="nc_title">Noise cancelling</string>
+    <string name="nc_is_on">Noise cancelling on</string>
+    <string name="nc_is_off">Noise cancelling off</string>
+    <string name="action_nc_on">Turn noise cancelling on</string>
+    <string name="action_nc_off">Turn noise cancelling off</string>
+    <string name="tile_label">Noise cancelling</string>
+
+    <string name="stc_keep_off_title">Keep Speak-to-Chat off</string>
+    <string name="stc_keep_off_body">Off: you can switch Speak-to-Chat yourself below.</string>
+    <string name="stc_keep_off_never">XM5 turns it off whenever the headset turns it on.</string>
+    <plurals name="stc_turned_off">
+        <item quantity="one">Turned off %1$d time</item>
+        <item quantity="other">Turned off %1$d times</item>
+    </plurals>
+    <string name="stc_title">Speak-to-Chat</string>
+    <string name="stc_body">Pauses your music when you start talking.</string>
+
+    <string name="eq_title">Equalizer</string>
+    <string name="eq_presets">Presets</string>
+    <string name="eq_custom">Custom</string>
+    <string name="eq_curve">Your own sound</string>
+    <string name="eq_curve_body">Moving a slider switches to your own sound.</string>
+    <string name="eq_flat">Flat</string>
+    <string name="clear_bass">Clear Bass</string>
+    <string name="clear_bass_body">More or less bass, without muddying the rest.</string>
+
+    <string name="auto_off_title">Automatic power off</string>
+    <string name="auto_off_body">Turns the headset off when you are not wearing it.</string>
+
+    <string name="channel_headset">Headset</string>
+    <string name="channel_headset_description">Noise cancelling and battery while the headset is connected</string>
+</resources>
