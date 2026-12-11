@@ -46,6 +46,7 @@ class HeadsetService : Service() {
     private var loop: Job? = null
     private var conversation: Conversation? = null
     private var route: String? = null
+    private var ended: String? = null
     private val watchdog = SpeakToChatWatchdog()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -110,6 +111,7 @@ class HeadsetService : Service() {
                 throw e
             } catch (e: Exception) {
                 Log.i(TAG, "connection ended: ${e.javaClass.simpleName}: ${e.message}")
+                ended = e.message ?: e.javaClass.simpleName
             }
             conversation = null
             route = null
@@ -123,7 +125,9 @@ class HeadsetService : Service() {
     }
 
     private fun publish(link: Link, session: Xm5Session?) {
-        xm5?.repository?.publish(LiveState(link, session?.state, route.takeIf { session != null }))
+        xm5?.repository?.publish(
+            LiveState(link, session?.state, route.takeIf { session != null }, ended.takeIf { link == Link.DISCONNECTED }),
+        )
     }
 
     /** The watchdog: each Speak-to-Chat reading from the headset. */
@@ -169,7 +173,7 @@ class HeadsetService : Service() {
         conversation = null
         xm5?.repository?.let {
             if (it.control === control) it.attach(null)
-            it.publish(LiveState())
+            it.publish(LiveState(ended = ended))
         }
         super.onDestroy()
     }
@@ -190,10 +194,6 @@ class HeadsetService : Service() {
         } catch (e: IllegalStateException) {
             Log.w(TAG, "not allowed to start the service now", e)
             false
-        }
-
-        fun stop(context: Context) {
-            context.stopService(Intent(context, HeadsetService::class.java))
         }
     }
 }

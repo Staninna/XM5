@@ -9,8 +9,16 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Where the connection to the headset is. */
 enum class Link { DISCONNECTED, CONNECTING, CONNECTED }
 
-/** What the screens, the notification and the tile show. [headset] is null while not connected. */
-data class LiveState(val link: Link = Link.DISCONNECTED, val headset: HeadsetState? = null, val route: String? = null)
+/**
+ * What the screens, the notification and the tile show. [headset] is null while not connected; [ended] says why the
+ * last connection ended, while disconnected.
+ */
+data class LiveState(
+    val link: Link = Link.DISCONNECTED,
+    val headset: HeadsetState? = null,
+    val route: String? = null,
+    val ended: String? = null,
+)
 
 /** What the running connection does for the screens, the notification and the tile. */
 interface HeadsetControl {

@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -228,6 +229,14 @@ private fun StatusCard(state: LiveState, actions: Actions) {
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 if (state.link == Link.DISCONNECTED) {
+                    state.ended?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.last_ended, it),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     FilledTonalButton(onClick = actions::connect) { Text(stringResource(R.string.connect_now)) }
                 }
@@ -285,7 +294,16 @@ private fun NoiseCancellingTile(on: Boolean, onChange: (Boolean) -> Unit) {
                 Text(stringResource(R.string.nc_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(if (on) R.string.nc_is_on else R.string.nc_is_off), style = MaterialTheme.typography.bodyMedium)
             }
-            Switch(checked = on, onCheckedChange = null)
+            // The tile is filled with primary when on, so the switch's on-colours are inverted to stay visible.
+            Switch(
+                checked = on,
+                onCheckedChange = null,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedThumbColor = MaterialTheme.colorScheme.primary,
+                    checkedBorderColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            )
         }
     }
 }
