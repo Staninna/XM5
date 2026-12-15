@@ -75,4 +75,7 @@ Regenerate the tables after updating the JSON:
 
     python3 -I tools/gen_sony_tables.py app/src/test/resources/sony app/src/main/kotlin/io/github/staninna/xm5/sony/SonyTables.kt
 
-`SpeakToChatWatchdog.kt` and the UI and service code are XM5's own.
+`SpeakToChatWatchdog.kt`, `SonyDevices.kt`, `SonyNames.kt` and the UI and service code are XM5's own.
+`SonyDevices.kt` (multipoint: the paired-device list, connect, disconnect, unpair, play from, pairing
+mode) follows the table 2 PERI layouts in libmdr (mos9527/SonyHeadphonesClient,
+`libmdr/include/mdr/Generated/ProtocolV2T2.hpp`, MIT); PairFree doesn't implement them.

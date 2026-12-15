@@ -61,7 +61,9 @@ import androidx.compose.ui.unit.dp
 import io.github.staninna.xm5.R
 import io.github.staninna.xm5.data.Link
 import io.github.staninna.xm5.data.LiveState
+import io.github.staninna.xm5.sony.DeviceList
 import io.github.staninna.xm5.sony.HeadsetState
+import androidx.compose.ui.res.pluralStringResource
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.foundation.selection.toggleable
 
@@ -84,7 +86,7 @@ fun Xm5Screen(
         !s.paired -> Page.PAIR
         else -> page
     }
-    BackHandler(enabled = step == Page.EQ || step == Page.LOG) { page = Page.HOME }
+    BackHandler(enabled = step == Page.EQ || step == Page.LOG || step == Page.DEVICES) { page = Page.HOME }
     AnimatedContent(targetState = step, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { p ->
         when (p) {
             Page.PERMISSION -> SetupStep(
@@ -94,8 +96,9 @@ fun Xm5Screen(
                 onClick = actions::askPermissions,
             )
             Page.PAIR -> PairStep(actions)
-            Page.HOME -> HomeScreen(state, keep, count, actions, openEq = { page = Page.EQ }, openLog = { page = Page.LOG })
+            Page.HOME -> HomeScreen(state, keep, count, actions, openEq = { page = Page.EQ }, openLog = { page = Page.LOG }, openDevices = { page = Page.DEVICES })
             Page.EQ -> EqScreen(state.headset?.eq, actions, back = { page = Page.HOME })
+            Page.DEVICES -> DevicesScreen(state.headset?.devices, actions, back = { page = Page.HOME })
             Page.LOG -> {
                 val lines by log.collectAsState()
                 LogScreen(lines, actions, back = { page = Page.HOME })
@@ -104,7 +107,7 @@ fun Xm5Screen(
     }
 }
 
-private enum class Page { PERMISSION, PAIR, HOME, EQ, LOG }
+private enum class Page { PERMISSION, PAIR, HOME, EQ, LOG, DEVICES }
 
 @Composable
 private fun SetupStep(title: String, body: String, button: String, onClick: () -> Unit, extra: @Composable () -> Unit = {}) {
@@ -156,7 +159,7 @@ private fun PairStep(actions: Actions) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeScreen(state: LiveState, keepOff: Boolean, count: Int, actions: Actions, openEq: () -> Unit, openLog: () -> Unit) {
+private fun HomeScreen(state: LiveState, keepOff: Boolean, count: Int, actions: Actions, openEq: () -> Unit, openLog: () -> Unit, openDevices: () -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -182,6 +185,17 @@ private fun HomeScreen(state: LiveState, keepOff: Boolean, count: Int, actions: 
                                 modifier = Modifier.toggleable(value = false, role = Role.Button) { openEq() },
                             )
                         }
+                    }
+                }
+                h.devices?.let { d ->
+                    Group {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.devices_title)) },
+                            supportingContent = { Text(devicesSummary(d)) },
+                            leadingContent = { Icon(painterResource(R.drawable.ic_headphones), null) },
+                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            modifier = Modifier.toggleable(value = false, role = Role.Button) { openDevices() },
+                        )
                     }
                 }
                 SettingsList(h.groups, actions::change)
@@ -364,4 +378,17 @@ private fun SwitchRow(title: String, body: String, checked: Boolean, onChange: (
 @Composable
 fun BackButton(back: () -> Unit) {
     IconButton(onClick = back) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+}
+
+/** "Playing from …" or how many devices are connected. */
+@Composable
+private fun devicesSummary(d: DeviceList): String {
+    val playing = d.devices.firstOrNull { it.playing }
+    val connected = d.devices.count { it.connected }
+    return when {
+        d.pairingMode -> stringResource(R.string.devices_pairing_now)
+        playing != null -> stringResource(R.string.devices_summary_playing, playing.name, connected)
+        d.devices.isEmpty() -> stringResource(R.string.devices_body)
+        else -> pluralStringResource(R.plurals.devices_summary_connected, connected, connected)
+    }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.staninna.xm5.data
 
+import io.github.staninna.xm5.sony.DeviceAction
 import io.github.staninna.xm5.sony.HeadsetState
 import io.github.staninna.xm5.sony.SettingChange
 import java.text.SimpleDateFormat
@@ -30,6 +31,10 @@ interface HeadsetControl {
     fun setSpeakToChat(on: Boolean)
     /** Any setting from the settings list. */
     fun change(change: SettingChange)
+    /** Connect, disconnect, forget or play from one of the headset's paired devices. */
+    fun deviceAction(action: DeviceAction, address: String)
+    fun setPairingMode(on: Boolean)
+    fun refreshDevices()
     fun eqPreset(id: Int)
     fun eqCurve(gains: List<Int>)
     fun eqClearBass(level: Int)

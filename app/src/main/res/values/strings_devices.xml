@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The devices screen (ui/DevicesScreen.kt). -->
+<resources>
+    <string name="cancel">Cancel</string>
+    <string name="devices_title">Devices</string>
+    <string name="devices_body">The phones and computers the headset knows.</string>
+    <string name="devices_refresh">Refresh</string>
+    <string name="devices_unavailable">The headset doesn\'t offer device management.</string>
+    <string name="devices_pairing_mode">Pair a new device</string>
+    <string name="devices_pairing_mode_body">The headset waits for a new phone or computer to pair. Look for it in that device\'s Bluetooth settings.</string>
+    <string name="devices_pairing_now">Waiting for a new device to pair</string>
+    <string name="devices_connected">Connected</string>
+    <string name="devices_paired">Not connected</string>
+    <string name="devices_empty">The headset hasn\'t sent its list yet.</string>
+    <string name="devices_note">The headset can be connected to two devices at once when connecting to two devices is on in its settings.</string>
+    <string name="devices_playing">Playing</string>
+    <string name="devices_state_connected">Connected</string>
+    <string name="devices_state_not_connected">Not connected</string>
+    <string name="devices_this_phone">This phone · %1$s</string>
+    <string name="devices_this_phone_note">Disconnecting this phone also ends XM5\'s connection to the headset.</string>
+    <string name="devices_summary_playing">Playing from %1$s · %2$d connected</string>
+    <plurals name="devices_summary_connected">
+        <item quantity="one">%d device connected</item>
+        <item quantity="other">%d devices connected</item>
+    </plurals>
+    <string name="devices_play">Play from this device</string>
+    <string name="devices_connect">Connect</string>
+    <string name="devices_disconnect">Disconnect</string>
+    <string name="devices_forget">Forget</string>
+    <string name="devices_forget_title">Forget %1$s?</string>
+    <string name="devices_forget_body">The headset removes the pairing. To use it with that device again, pair them again.</string>
+    <string name="devices_forget_this_body">This is this phone. The headset removes the pairing and disconnects; pair them again in Bluetooth settings to use XM5.</string>
+    <string name="devices_failed_connect">The headset couldn\'t connect to that device. Is it on and in range?</string>
+    <string name="devices_failed_disconnect">The headset couldn\'t disconnect that device.</string>
+    <string name="devices_failed_unpair">The headset couldn\'t forget that device.</string>
+    <string name="devices_failed_busy">The headset is busy. Try again in a moment.</string>
+    <string name="devices_failed_play">The headset couldn\'t switch to that device.</string>
+    <string name="devices_failed_play_call">The headset can\'t switch during a call.</string>
+    <string name="devices_failed_play_not_connected">That device isn\'t connected for music.</string>
+    <string name="devices_failed_play_assistant">The headset can\'t switch while a voice assistant is listening.</string>
+</resources>

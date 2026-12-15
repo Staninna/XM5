@@ -16,6 +16,8 @@ offers and needs no account and no internet.
   wind noise reduction, NC Optimizer, DSEE Extreme, what the buttons do, pause when taken off,
   connection quality, LE Audio, automatic power off, voice guidance, the volume limit, the general
   switches such as connecting to two devices and the touch panel, and turning the headset off.
+- **Devices:** the phones and computers the headset has paired. Connect or disconnect one, choose
+  which connected device plays, forget a device, or put the headset in pairing mode for a new one.
 - Only features your headset reports are shown. Sony's own logging and telemetry commands are
   never sent.
 - **Log:** every message XM5 and the headset exchange, named by Sony's command name. It stays in
@@ -64,5 +66,8 @@ The Sony protocol code comes from [PairFree](https://github.com/Omega-Destroyer/
 - Generated from PairFree's data: `sony/SonyTables.kt` (by `tools/gen_sony_tables.py`, a port of
   PairFree's generator).
 - Tests ported from PairFree's `SonyTest.kt`: `SonyProtocolTest`, `Xm5SessionTest`.
+
+The device management messages follow the layouts documented by
+[libmdr](https://github.com/mos9527/SonyHeadphonesClient) (MIT); `sony/SonyDevices.kt` is XM5's own code.
 
 XM5 is not made by or affiliated with Sony.

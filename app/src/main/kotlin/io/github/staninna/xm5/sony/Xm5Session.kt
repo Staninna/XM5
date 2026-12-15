@@ -26,6 +26,8 @@ public data class HeadsetState(
     val eq: SonyEq? = null,
     /** Every other setting, grouped, for the settings list. */
     val groups: List<SettingGroup> = emptyList(),
+    /** The paired devices, where the headset manages them (SonyDevices). */
+    val devices: DeviceList? = null,
 )
 
 /** What one batch of bytes from the headset did: [changed] the state, [acked] the message in flight, and the ACKs to send back. */
@@ -65,6 +67,12 @@ public class Xm5Session(tableSet: Int = 2) {
 
     /** The functions set 2 lists in table 2 (voice guidance among them). */
     public var functions2: Set<Int> = emptySet()
+
+    /** Multipoint device management: the list's type (null without it), the list, pairing mode, the last failure. */
+    private var devicesType: Int? = null
+    private var pairedDevices: List<PairedDevice>? = null
+    private var pairingMode = false
+    private var deviceFailure: String? = null
         private set
 
     private var noise: SonyNoise? = null
@@ -358,8 +366,26 @@ public class Xm5Session(tableSet: Int = 2) {
                 guidanceVolumeType?.let { outbox += SonyOut.table2(S2T2.VOICE_GUIDANCE_GET_PARAM, it) }
                 if (f.LE_AUDIO_CONNECTION_MODE in functions2) outbox += SonyOut.table2(S2T2.LEA_GET_PARAM, LEA_MODE_TYPE)
                 if (f.MAX_VOLUME_LEVEL_LIMIT in functions2) outbox += SonyOut.table2(S2T2.SAFE_LISTENING_GET_PARAM, MAX_VOL_LV_LIMIT)
+                devicesType = SonyDevices.type(functions2)
+                devicesType?.let { outbox += SonyDevices.requests(it) }
             }
             S2T2.POWER_RET_PARAM, S2T2.POWER_NTFY_PARAM, S2T2.SYSTEM_RET_PARAM, S2T2.SYSTEM_NTFY_PARAM -> readSwitch(2, p)
+            S2T2.PERI_RET_PARAM, S2T2.PERI_NTFY_PARAM -> devicesType?.let { t -> SonyDevices.readList(t, p)?.let { pairedDevices = it } }
+            S2T2.PERI_RET_STATUS, S2T2.PERI_NTFY_STATUS -> devicesType?.let { t -> SonyDevices.readPairingMode(t, p)?.let { pairingMode = it } }
+            S2T2.PERI_NTFY_EXTENDED_PARAM -> devicesType?.let { t ->
+                when (val r = SonyDevices.readResult(t, p)) {
+                    is SonyDevices.Result.Changed -> {
+                        deviceFailure = r.failure
+                        outbox += SonyDevices.listRequest(t)
+                    }
+                    is SonyDevices.Result.Playing -> {
+                        deviceFailure = r.failure
+                        if (r.address != null) pairedDevices = pairedDevices?.map { it.copy(playing = it.connected && it.address == r.address) }
+                        else if (r.failure == null) outbox += SonyDevices.listRequest(t)
+                    }
+                    null -> Unit
+                }
+            }
             // The LE Audio connection mode: the type, then 0 to 2; a notification may add the result.
             S2T2.LEA_RET_PARAM, S2T2.LEA_NTFY_PARAM -> if (p.size >= 3 && p.u8(1) == LEA_MODE_TYPE && p.u8(2) in LE_MODES) leMode = p.u8(2)
             // The volume limit's step: the type, then 0 to 4 (Sony's app: SafeListeningInquiredType.MAX_VOL_LV_LIMIT).
@@ -519,8 +545,42 @@ public class Xm5Session(tableSet: Int = 2) {
             speakToChat = speakToChat,
             eq = eq,
             groups = groups(),
+            devices = devicesType?.let {
+                DeviceList(pairedDevices.orEmpty(), pairingMode, SonyDevices.canChoosePlayer(functions2), deviceFailure)
+            },
         )
     }
+
+    /**
+     * The message for [action] on a paired device, or null when the headset doesn't manage devices or the action
+     * doesn't fit the device (connect a connected one, play from one that isn't connected).
+     */
+    public fun deviceAction(action: DeviceAction, address: String): SonyOut? {
+        val type = devicesType ?: return null
+        val device = pairedDevices?.firstOrNull { it.address == address } ?: return null
+        val fits = when (action) {
+            DeviceAction.CONNECT -> !device.connected
+            DeviceAction.DISCONNECT -> device.connected
+            DeviceAction.UNPAIR -> true
+            DeviceAction.PLAY -> device.connected && !device.playing && SonyDevices.canChoosePlayer(functions2)
+        }
+        if (!fits) return null
+        deviceFailure = null
+        refresh()
+        return SonyDevices.action(type, action, address)
+    }
+
+    /** Puts the headset in pairing mode, or out of it. */
+    public fun setPairingMode(on: Boolean): SonyOut? {
+        val type = devicesType ?: return null
+        pairingMode = on
+        deviceFailure = null
+        refresh()
+        return SonyDevices.pairingMode(type, on)
+    }
+
+    /** Reads the device list again. */
+    public fun devicesRequest(): SonyOut? = devicesType?.let(SonyDevices::listRequest)
 
     /** Every setting the headset has beyond XM5's own cards. */
     private fun groups(): List<SettingGroup> = listOfNotNull(

@@ -18,6 +18,7 @@ import io.github.staninna.xm5.bluetooth.HeadsetLinks
 import io.github.staninna.xm5.data.HeadsetControl
 import io.github.staninna.xm5.data.Link
 import io.github.staninna.xm5.data.LiveState
+import io.github.staninna.xm5.sony.DeviceAction
 import io.github.staninna.xm5.sony.SettingChange
 import io.github.staninna.xm5.sony.SonyOut
 import io.github.staninna.xm5.sony.SpeakToChatWatchdog
@@ -174,6 +175,9 @@ class HeadsetService : Service() {
                 publish(Link.CONNECTED, c.session)
             }
         }
+        override fun deviceAction(action: DeviceAction, address: String) = act { it.session.deviceAction(action, address) }
+        override fun setPairingMode(on: Boolean) = act { it.session.setPairingMode(on) }
+        override fun refreshDevices() = act { it.session.devicesRequest() }
         override fun eqPreset(id: Int) = act { it.session.eqPreset(id) }
         override fun eqCurve(gains: List<Int>) = act { it.session.eqCurve(gains) }
         override fun eqClearBass(level: Int) = act { it.session.eqClearBass(level) }

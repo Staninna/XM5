@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.staninna.xm5.R
 import io.github.staninna.xm5.data.Link
+import io.github.staninna.xm5.sony.DeviceAction
 import io.github.staninna.xm5.sony.SettingChange
 import io.github.staninna.xm5.service.HeadsetService
 import io.github.staninna.xm5.xm5
@@ -110,6 +111,9 @@ class MainActivity : ComponentActivity() {
         override fun setNoiseCancelling(on: Boolean) { xm5?.repository?.control?.setNoiseCancelling(on) }
         override fun setSpeakToChat(on: Boolean) { xm5?.repository?.control?.setSpeakToChat(on) }
         override fun change(change: SettingChange) { xm5?.repository?.control?.change(change) }
+        override fun deviceAction(action: DeviceAction, address: String) { xm5?.repository?.control?.deviceAction(action, address) }
+        override fun setPairingMode(on: Boolean) { xm5?.repository?.control?.setPairingMode(on) }
+        override fun refreshDevices() { xm5?.repository?.control?.refreshDevices() }
         override fun clearLog() { xm5?.repository?.clearLog() }
 
         override fun shareLog() {
@@ -145,6 +149,9 @@ interface Actions {
     fun setSpeakToChat(on: Boolean)
     fun setKeepSpeakToChatOff(on: Boolean)
     fun change(change: SettingChange)
+    fun deviceAction(action: DeviceAction, address: String)
+    fun setPairingMode(on: Boolean)
+    fun refreshDevices()
     fun clearLog()
     fun shareLog()
     fun eqPreset(id: Int)
