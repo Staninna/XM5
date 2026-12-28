@@ -21,7 +21,8 @@ import io.github.staninna.xm5.ui.MainActivity
 /** The ongoing notification: the headset's noise mode and battery, with a button for each mode it has. */
 object Notifications {
     const val ID = 1
-    private const val CHANNEL = "headset"
+    private const val CHANNEL = "controls"
+    private const val OLD_CHANNEL = "headset"
 
     /** What the notification shows; equal contents need no update. */
     data class Content(val link: Link, val mode: SonyNoise.Mode?, val modes: List<SonyNoise.Mode>, val battery: Int?, val charging: Boolean?) {
@@ -31,11 +32,17 @@ object Notifications {
     }
 
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL, context.getString(R.string.channel_headset), NotificationManager.IMPORTANCE_LOW).apply {
+        // Android leaves channels of a low importance off the lock screen. This one is not, but makes no sound either.
+        val channel = NotificationChannel(CHANNEL, context.getString(R.string.channel_headset), NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = context.getString(R.string.channel_headset_description)
             setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
         }
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(channel)
+        // An app cannot raise a channel's importance once it is there, so 0.4.0 took a new one.
+        manager.deleteNotificationChannel(OLD_CHANNEL)
     }
 
     fun build(context: Context, c: Content): Notification {
