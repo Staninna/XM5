@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Squarer than the others, as the button that is on is in the app. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?android:attr/colorControlHighlight">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_on" />
+            <corners android:radius="16dp" />
+        </shape>
+    </item>
+</ripple>

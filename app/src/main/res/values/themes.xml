@@ -2,4 +2,11 @@
 <resources>
     <!-- Only the window behind Compose: light here, dark in values-night. Compose draws everything else. -->
     <style name="Theme.XM5" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- The sheet: what was on the screen stays visible behind it, and only the sheet itself moves. -->
+    <style name="Theme.XM5.Sheet">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

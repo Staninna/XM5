@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's looks by day, in the wallpaper's colours. By night: values-night/widget.xml. -->
+<resources>
+    <color name="widget_background">@android:color/system_accent2_50</color>
+    <color name="widget_text">@android:color/system_accent2_900</color>
+    <color name="widget_button">@android:color/system_accent2_100</color>
+    <color name="widget_button_text">@android:color/system_accent2_900</color>
+    <color name="widget_on">@android:color/system_accent1_600</color>
+    <color name="widget_on_text">@android:color/system_accent1_0</color>
+
+    <style name="WidgetButton">
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:background">@drawable/widget_button</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <string name="widget_label">Battery and noise buttons</string>
+    <string name="widget_description">Switch between noise cancelling, ambient sound and off</string>
+    <string name="widget_preview_battery" translatable="false">72%</string>
+</resources>

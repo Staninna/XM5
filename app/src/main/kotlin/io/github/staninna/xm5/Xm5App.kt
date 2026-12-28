@@ -11,9 +11,13 @@ import io.github.staninna.xm5.data.Pairing
 import io.github.staninna.xm5.data.Settings
 import io.github.staninna.xm5.service.Connector
 import io.github.staninna.xm5.service.HeadsetService
+import io.github.staninna.xm5.service.NoiseWidget
+import io.github.staninna.xm5.service.Notifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Holds the app's few singletons, wired by hand. Open for the debug build, which can put a fake headset in. */
@@ -25,6 +29,12 @@ open class Xm5App : Application() {
 
     val scope: CoroutineScope = MainScope()
     private var look: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        // The widget keeps what it was last told, also after XM5 is gone, so it hears the first state as well.
+        scope.launch { repository.state.map(Notifications.Content::of).distinctUntilChanged().collect { NoiseWidget.update(this@Xm5App, it) } }
+    }
 
     /**
      * Starts the connection service once Android has the headset connected to this phone, and does nothing when it has

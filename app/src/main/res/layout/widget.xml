@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen widget (service/NoiseWidget.kt): the battery and the noise buttons on one line. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:clipToOutline="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="16dp">
+
+    <ImageView
+        android:id="@+id/widget_icon"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginEnd="12dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_headphones"
+        android:tint="@color/widget_text" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_number"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="28sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/widget_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/state_disconnected"
+            android:textColor="@color/widget_text"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/widget_nc"
+        style="@style/WidgetButton"
+        android:contentDescription="@string/mode_nc"
+        android:src="@drawable/ic_mode_nc" />
+
+    <ImageButton
+        android:id="@+id/widget_ambient"
+        style="@style/WidgetButton"
+        android:contentDescription="@string/mode_ambient"
+        android:src="@drawable/ic_mode_ambient" />
+
+    <ImageButton
+        android:id="@+id/widget_off"
+        style="@style/WidgetButton"
+        android:contentDescription="@string/mode_off"
+        android:src="@drawable/ic_mode_off" />
+</LinearLayout>

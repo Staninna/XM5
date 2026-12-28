@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the widget picker shows: the widget with a headset connected. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:text="@string/widget_preview_battery"
+            android:textColor="@color/widget_text"
+            android:textSize="28sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/mode_nc"
+            android:textColor="@color/widget_text"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <ImageView
+        style="@style/WidgetButton"
+        android:background="@drawable/widget_button_on"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_mode_nc"
+        android:tint="@color/widget_on_text"
+        android:visibility="visible" />
+
+    <ImageView
+        style="@style/WidgetButton"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_mode_ambient"
+        android:tint="@color/widget_button_text"
+        android:visibility="visible" />
+
+    <ImageView
+        style="@style/WidgetButton"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_mode_off"
+        android:tint="@color/widget_button_text"
+        android:visibility="visible" />
+</LinearLayout>
