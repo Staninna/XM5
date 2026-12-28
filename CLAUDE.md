@@ -14,8 +14,7 @@ rules below are enough to work safely.
 - Release build: `:app:assembleRelease`, JDK 21. `.github/workflows/release.yml` is the only release
   path. Tags are `v<versionName>`, or `v<versionName>-<n>` when that version was already released.
 - Verify: `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleRelease`.
-- `material3` is pinned to `1.5.0-alpha18`: stable 1.4.0 keeps the expressive APIs internal and
-  alpha19+ needs compileSdk 37. Move it when compileSdk moves.
+- Debug builds install as `io.github.staninna.xm5.dev`, next to the release, with their own data.
 
 ## Ground rules
 
