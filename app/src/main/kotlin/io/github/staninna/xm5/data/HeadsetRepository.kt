@@ -4,6 +4,7 @@ package io.github.staninna.xm5.data
 import io.github.staninna.xm5.sony.DeviceAction
 import io.github.staninna.xm5.sony.HeadsetState
 import io.github.staninna.xm5.sony.SettingChange
+import io.github.staninna.xm5.sony.SonyNoise
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -41,11 +42,14 @@ data class LiveState(
     val headset: HeadsetState? = null,
     val route: String? = null,
     val ended: Ended? = null,
-)
+) {
+    /** The headset once it is connected and has listed its functions; null before that. */
+    val ready: HeadsetState? get() = headset?.takeIf { link == Link.CONNECTED && it.functionsKnown }
+}
 
 /** What the running connection does for the screens, the notification and the tile. */
 interface HeadsetControl {
-    fun setNoiseCancelling(on: Boolean)
+    fun setNoiseMode(mode: SonyNoise.Mode)
     fun setSpeakToChat(on: Boolean)
     /** Any setting from the settings list. */
     fun change(change: SettingChange)

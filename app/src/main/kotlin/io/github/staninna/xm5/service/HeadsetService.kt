@@ -2,6 +2,7 @@
 package io.github.staninna.xm5.service
 
 import android.app.ForegroundServiceStartNotAllowedException
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -20,6 +21,7 @@ import io.github.staninna.xm5.data.Link
 import io.github.staninna.xm5.data.LiveState
 import io.github.staninna.xm5.sony.DeviceAction
 import io.github.staninna.xm5.sony.SettingChange
+import io.github.staninna.xm5.sony.SonyNoise
 import io.github.staninna.xm5.sony.SonyOut
 import io.github.staninna.xm5.sony.SpeakToChatWatchdog
 import io.github.staninna.xm5.sony.Xm5Session
@@ -92,7 +94,9 @@ class HeadsetService : Service() {
             return stopNow()
         }
         when (intent?.action) {
-            ACTION_TOGGLE_NC -> app.repository.state.value.headset?.noiseCancelling?.let { control.setNoiseCancelling(!it) }
+            ACTION_NOISE -> intent.getStringExtra(EXTRA_MODE)
+                ?.let { name -> SonyNoise.Mode.entries.firstOrNull { it.name == name } }
+                ?.let(control::setNoiseMode)
         }
         // Before lastStart: whoever sees the new number also finds the request.
         if (intent?.action == null) connector.request()
@@ -128,7 +132,7 @@ class HeadsetService : Service() {
             }
             app.repository.log("connected over ${opened.route}, table set ${opened.tableSet}")
             route = opened.route
-            val s = Xm5Session(opened.tableSet)
+            val s = Xm5Session(opened.tableSet, app.settings.eqSlot)
             session = s
             val c = Conversation(
                 opened.link, s,
@@ -159,7 +163,9 @@ class HeadsetService : Service() {
     }
 
     private fun publish(link: Link, session: Xm5Session?, ended: Ended? = null) {
-        xm5?.repository?.publish(LiveState(link, session?.state, route.takeIf { session != null }, ended))
+        val app = xm5 ?: return
+        session?.state?.eqSlot?.let { app.settings.eqSlot = it }
+        app.repository.publish(LiveState(link, session?.state, route.takeIf { session != null }, ended))
     }
 
     /** The watchdog: each Speak-to-Chat reading from the headset. */
@@ -192,7 +198,7 @@ class HeadsetService : Service() {
             scope.launch { conversation?.let { send(it, block(it)) } }
         }
 
-        override fun setNoiseCancelling(on: Boolean) = act { it.session.setNoiseCancelling(on) }
+        override fun setNoiseMode(mode: SonyNoise.Mode) = act { it.session.setNoiseMode(mode) }
         override fun setSpeakToChat(on: Boolean) = act { it.session.setSpeakToChat(on) }
         override fun change(change: SettingChange) {
             scope.launch {
@@ -233,11 +239,19 @@ class HeadsetService : Service() {
 
     companion object {
         private const val TAG = "XM5"
-        const val ACTION_TOGGLE_NC = "io.github.staninna.xm5.TOGGLE_NC"
+        private const val ACTION_NOISE = "io.github.staninna.xm5.NOISE"
+        private const val EXTRA_MODE = "mode"
         private const val SENT_AWAY_MS = 15_000L
 
         /** The actions after which the headset hangs up on the device. */
         private val LETS_GO = setOf(DeviceAction.DISCONNECT, DeviceAction.UNPAIR)
+
+        /** What a button for [mode] in the notification or the widget does. */
+        fun noiseIntent(context: Context, mode: SonyNoise.Mode): PendingIntent = PendingIntent.getForegroundService(
+            context, mode.ordinal,
+            Intent(context, HeadsetService::class.java).setAction(ACTION_NOISE).putExtra(EXTRA_MODE, mode.name),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
         /** Starts the service; false when Android does not allow it now (from the background without an exemption). */
         fun start(context: Context): Boolean = try {

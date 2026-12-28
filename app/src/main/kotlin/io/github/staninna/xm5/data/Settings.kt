@@ -32,8 +32,22 @@ class Settings(context: Context) {
         _turnedOffCount.value = n
     }
 
+    /** The equalizer slot of the user's own that was in use last, by the headset's number for it. */
+    var eqSlot: Int?
+        get() = prefs.getInt(EQ_SLOT, -1).takeIf { it >= 0 }
+        set(value) {
+            if (value != null && value != eqSlot) prefs.edit().putInt(EQ_SLOT, value).apply()
+        }
+
+    /** XM5 offered its Quick Settings tile. It asks once. */
+    var tileOffered: Boolean
+        get() = prefs.getBoolean(TILE_OFFERED, false)
+        set(value) = prefs.edit().putBoolean(TILE_OFFERED, value).apply()
+
     companion object {
         const val FILE = "xm5_settings"
+        private const val EQ_SLOT = "eq_slot"
+        private const val TILE_OFFERED = "tile_offered"
         private const val KEEP_STC_OFF = "keep_speak_to_chat_off"
         private const val TURNED_OFF_COUNT = "speak_to_chat_turned_off_count"
     }

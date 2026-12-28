@@ -22,6 +22,7 @@ import io.github.staninna.xm5.R
 import io.github.staninna.xm5.data.Link
 import io.github.staninna.xm5.sony.DeviceAction
 import io.github.staninna.xm5.sony.SettingChange
+import io.github.staninna.xm5.sony.SonyNoise
 import io.github.staninna.xm5.service.HeadsetService
 import io.github.staninna.xm5.xm5
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,7 +113,7 @@ class MainActivity : ComponentActivity() {
         override fun connect() {
             HeadsetService.start(this@MainActivity)
         }
-        override fun setNoiseCancelling(on: Boolean) { xm5?.repository?.control?.setNoiseCancelling(on) }
+        override fun setNoiseMode(mode: SonyNoise.Mode) { xm5?.repository?.control?.setNoiseMode(mode) }
         override fun setSpeakToChat(on: Boolean) { xm5?.repository?.control?.setSpeakToChat(on) }
         override fun change(change: SettingChange) { xm5?.repository?.control?.change(change) }
         override fun deviceAction(action: DeviceAction, address: String) { xm5?.repository?.control?.deviceAction(action, address) }
@@ -149,7 +150,7 @@ interface Actions {
     fun askPermissions()
     fun pair(onFailure: (String) -> Unit)
     fun connect()
-    fun setNoiseCancelling(on: Boolean)
+    fun setNoiseMode(mode: SonyNoise.Mode)
     fun setSpeakToChat(on: Boolean)
     fun setKeepSpeakToChatOff(on: Boolean)
     fun change(change: SettingChange)

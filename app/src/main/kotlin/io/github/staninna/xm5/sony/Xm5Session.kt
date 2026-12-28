@@ -22,8 +22,14 @@ public data class HeadsetState(
     val charging: Boolean? = null,
     /** Noise cancelling on (true) or off or ambient sound (false); null without noise cancelling. */
     val noiseCancelling: Boolean? = null,
+    /** Noise cancelling, ambient sound or off; null until the headset says, or in a mode XM5 doesn't know. */
+    val noiseMode: SonyNoise.Mode? = null,
+    /** The modes the headset has, in the order the buttons show them. */
+    val noiseModes: List<SonyNoise.Mode> = emptyList(),
     val speakToChat: Boolean? = null,
     val eq: SonyEq? = null,
+    /** The user's own slot a slider writes to: the one the headset holds, else the one it held last. Null without slots. */
+    val eqSlot: Int? = null,
     /** Every other setting, grouped, for the settings list. */
     val groups: List<SettingGroup> = emptyList(),
     /** The paired devices, where the headset manages them (SonyDevices). */
@@ -44,8 +50,10 @@ public class Fed(
  * its model name and firmware and which functions it has; then it reads each function, and every reply or
  * notification updates [state]. Each change becomes the message Sony's app sends for it and shows at once; the
  * headset's notification confirms it.
+ *
+ * [lastEqSlot] is the equalizer slot of the user's own that was in use last, from an earlier connection.
  */
-public class Xm5Session(tableSet: Int = 2) {
+public class Xm5Session(tableSet: Int = 2, private var lastEqSlot: Int? = null) {
     public var tableSet: Int = tableSet
         private set
 
@@ -535,7 +543,14 @@ public class Xm5Session(tableSet: Int = 2) {
     /** Puts what the session holds where [state] shows it. */
     private fun refresh() {
         val n = noise?.takeIf { it.hasNoiseCancelling }
+        val slots = eq?.presets.orEmpty().map { it.first }.filter { SonyEqs.of(it)?.custom == true }
+        eq?.preset?.takeIf { it in slots }?.let { lastEqSlot = it }
         state = state.copy(
+            noiseMode = noise?.mode,
+            noiseModes = noise?.let {
+                listOfNotNull(SonyNoise.Mode.NOISE_CANCELLING.takeIf { _ -> it.hasNoiseCancelling }, SonyNoise.Mode.AMBIENT.takeIf { _ -> it.hasAmbient }, SonyNoise.Mode.OFF)
+            }.orEmpty(),
+            eqSlot = lastEqSlot?.takeIf { it in slots } ?: slots.firstOrNull(),
             tableSet = tableSet,
             modelName = modelName,
             firmware = firmware,
@@ -844,7 +859,12 @@ public class Xm5Session(tableSet: Int = 2) {
     /** Noise cancelling on, or off (the headset's off mode, not ambient sound). Null when the headset has none. */
     public fun setNoiseCancelling(on: Boolean): SonyOut? {
         noise?.takeIf { it.hasNoiseCancelling } ?: return null
-        val out = noiseSet(mode = if (on) SonyNoise.Mode.NOISE_CANCELLING else SonyNoise.Mode.OFF) ?: return null
+        return setNoiseMode(if (on) SonyNoise.Mode.NOISE_CANCELLING else SonyNoise.Mode.OFF)
+    }
+
+    /** Noise cancelling, ambient sound or off. Null when the headset does not have [mode], or has not said what it holds. */
+    public fun setNoiseMode(mode: SonyNoise.Mode): SonyOut? {
+        val out = noiseSet(mode = mode) ?: return null
         refresh()
         return out
     }
@@ -873,13 +893,13 @@ public class Xm5Session(tableSet: Int = 2) {
     public fun eqCurve(gains: List<Int>): SonyOut? {
         val e = eq ?: return null
         if (gains.size != e.frequencies.size) return null
-        return eqSet(e.setCurve(gains = gains))
+        return eqSet(e.setCurve(gains = gains, slot = state.eqSlot))
     }
 
     /** Clear Bass, from flat in steps, with the bands as they are. */
     public fun eqClearBass(level: Int): SonyOut? {
         val e = eq?.takeIf { it.customizable && it.clearBassIndex != null } ?: return null
-        return eqSet(e.setCurve(clearBass = level))
+        return eqSet(e.setCurve(clearBass = level, slot = state.eqSlot))
     }
 
     private fun eqSet(out: SonyOut?): SonyOut? {

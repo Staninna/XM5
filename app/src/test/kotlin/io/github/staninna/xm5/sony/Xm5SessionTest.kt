@@ -184,6 +184,68 @@ class Xm5SessionTest {
         assertEquals(out(0x58, 0x00, 0xA1, 6, 10, 15, 5, 10, 10, 10), s.eqCurve(listOf(5, -5, 0, 0, 0)))
     }
 
+    /** A headset with an equalizer that lists [presets] and holds [held], flat. */
+    private fun equalizer(presets: List<Int>, held: Int, lastEqSlot: Int? = null): Xm5Session {
+        val s = Xm5Session(2, lastEqSlot)
+        s.receive(message(0x01, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00))
+        s.receive(message(0x07, 0x00, 1, f.PRESET_EQ, 0))
+        s.receive(message(0x51, 0x00, 6, 21, presets.size, *presets.flatMap { listOf(it, 0) }.toIntArray()))
+        s.receive(message(0x5B, 0x00, 6, 0x10, 0, 1, 0x01, 0x01, 0x90, 0x02, 0, 1, 0x01, 0x09, 0xC4, 0x01, 0x18, 0x9C, 0x02, 0, 16))
+        s.receive(message(0x57, 0x00, held, 6, 10, 10, 10, 10, 10, 10))
+        return s
+    }
+
+    @Test
+    fun aSlotOfTheUsersOwnIsSelectedLikeAPreset() {
+        val s = equalizer(listOf(0x10, 0xA0, 0xA1, 0xA2), held = 0x10)
+        assertEquals(out(0x58, 0x00, 0xA2, 0), s.eqPreset(0xA2))
+        assertEquals(0xA2, s.state.eqSlot)
+    }
+
+    @Test
+    fun aSliderMovedOnAPresetWritesToTheSlotUsedLast() {
+        val s = equalizer(listOf(0x10, 0xA0, 0xA1, 0xA2), held = 0xA2)
+        s.eqPreset(0x10)
+        assertEquals("still the slot from before", 0xA2, s.state.eqSlot)
+        assertEquals(out(0x58, 0x00, 0xA2, 6, 10, 15, 10, 10, 10, 10), s.eqCurve(listOf(5, 0, 0, 0, 0)))
+        s.eqPreset(0x10)
+        assertEquals(out(0x58, 0x00, 0xA2, 6, 13, 15, 10, 10, 10, 10), s.eqClearBass(3))
+        // Known from an earlier connection.
+        val t = equalizer(listOf(0x10, 0xA0, 0xA1, 0xA2), held = 0x10, lastEqSlot = 0xA1)
+        assertEquals(out(0x58, 0x00, 0xA1, 6, 10, 15, 10, 10, 10, 10), t.eqCurve(listOf(5, 0, 0, 0, 0)))
+    }
+
+    @Test
+    fun onlySlotsTheHeadsetListsAreWrittenTo() {
+        val s = equalizer(listOf(0x10, 0xA1), held = 0x10, lastEqSlot = 0xA5)
+        assertEquals(0xA1, s.state.eqSlot)
+        val none = equalizer(listOf(0x10), held = 0x10, lastEqSlot = 0xA1)
+        assertNull(none.state.eqSlot)
+        assertEquals("Custom, as before", out(0x58, 0x00, 0xA0, 6, 10, 15, 10, 10, 10, 10), none.eqCurve(listOf(5, 0, 0, 0, 0)))
+    }
+
+    @Test
+    fun theThreeNoiseModes() {
+        val s = set2(f.MODE_NC_ASM_NOISE_CANCELLING_DUAL_AMBIENT_SOUND_MODE_LEVEL_ADJUSTMENT)
+        assertNull("nothing is sent before the headset said what it holds", s.setNoiseMode(SonyNoise.Mode.AMBIENT))
+        s.receive(message(0x67, 0x17, 0x01, 0x01, 0x00, 0x00, 12))
+        assertEquals(listOf(SonyNoise.Mode.NOISE_CANCELLING, SonyNoise.Mode.AMBIENT, SonyNoise.Mode.OFF), s.state.noiseModes)
+        assertEquals(SonyNoise.Mode.NOISE_CANCELLING, s.state.noiseMode)
+        assertEquals(out(0x68, 0x17, 0x01, 0x01, 0x01, 0x00, 12), s.setNoiseMode(SonyNoise.Mode.AMBIENT))
+        assertEquals(SonyNoise.Mode.AMBIENT, s.state.noiseMode)
+        assertEquals(false, s.state.noiseCancelling)
+        assertEquals(out(0x68, 0x17, 0x01, 0x00, 0x01, 0x00, 12), s.setNoiseMode(SonyNoise.Mode.OFF))
+        assertEquals(SonyNoise.Mode.OFF, s.state.noiseMode)
+    }
+
+    @Test
+    fun aHeadsetWithoutAmbientSoundHasTwoModes() {
+        val s = set2(f.NOISE_CANCELLING_ONOFF)
+        s.receive(message(0x67, 0x01, 0x01, 0x01, 0x01))
+        assertEquals(listOf(SonyNoise.Mode.NOISE_CANCELLING, SonyNoise.Mode.OFF), s.state.noiseModes)
+        assertNull(s.setNoiseMode(SonyNoise.Mode.AMBIENT))
+    }
+
     @Test
     fun framesAreAcknowledgedAndResendsHandledOnce() {
         val s = set2(f.SMART_TALKING_MODE_TYPE2)

@@ -63,6 +63,7 @@ import io.github.staninna.xm5.data.Link
 import io.github.staninna.xm5.data.LiveState
 import io.github.staninna.xm5.sony.DeviceList
 import io.github.staninna.xm5.sony.HeadsetState
+import io.github.staninna.xm5.sony.SonyNoise
 import androidx.compose.ui.res.pluralStringResource
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.foundation.selection.toggleable
@@ -97,7 +98,7 @@ fun Xm5Screen(
             )
             Page.PAIR -> PairStep(actions)
             Page.HOME -> HomeScreen(state, keep, count, actions, openEq = { page = Page.EQ }, openLog = { page = Page.LOG }, openDevices = { page = Page.DEVICES })
-            Page.EQ -> EqScreen(state.headset?.eq, actions, back = { page = Page.HOME })
+            Page.EQ -> EqScreen(state.headset?.eq, state.headset?.eqSlot, actions, back = { page = Page.HOME })
             Page.DEVICES -> DevicesScreen(state.headset?.devices, actions, back = { page = Page.HOME })
             Page.LOG -> {
                 val lines by log.collectAsState()
@@ -172,7 +173,7 @@ private fun HomeScreen(state: LiveState, keepOff: Boolean, count: Int, actions: 
             StatusCard(state, actions)
             val h = state.headset
             if (state.link == Link.CONNECTED && h != null && h.functionsKnown) {
-                h.noiseCancelling?.let { NoiseCancellingTile(it) { on -> actions.setNoiseCancelling(on) } }
+                h.noiseCancelling?.let { NoiseCancellingTile(it) { on -> actions.setNoiseMode(if (on) SonyNoise.Mode.NOISE_CANCELLING else SonyNoise.Mode.OFF) } }
                 SpeakToChatCard(h, keepOff, count, actions)
                 h.eq?.let { eq ->
                     if (eq.presets.isNotEmpty() || eq.customizable) {
@@ -307,8 +308,7 @@ private fun NoiseCancellingTile(on: Boolean, onChange: (Boolean) -> Unit) {
             Icon(painterResource(R.drawable.ic_noise), null, modifier = Modifier.size(32.dp))
             Spacer(Modifier.width(20.dp))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.nc_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(if (on) R.string.nc_is_on else R.string.nc_is_off), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.mode_nc), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             }
             // The tile is filled with primary when on, so the switch's on-colours are inverted to stay visible.
             Switch(

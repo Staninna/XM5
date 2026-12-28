@@ -22,11 +22,10 @@
     <string name="battery_charging">Battery %1$d%%, charging</string>
     <string name="firmware">firmware %1$s</string>
 
-    <string name="nc_title">Noise cancelling</string>
-    <string name="nc_is_on">Noise cancelling on</string>
-    <string name="nc_is_off">Noise cancelling off</string>
-    <string name="action_nc_on">Turn noise cancelling on</string>
-    <string name="action_nc_off">Turn noise cancelling off</string>
+    <string name="mode_nc">Noise cancelling</string>
+    <string name="mode_ambient">Ambient sound</string>
+    <string name="mode_off">Off</string>
+    <string name="mode_off_status">Noise control off</string>
     <string name="tile_label">Noise cancelling</string>
 
     <string name="stc_keep_off_title">Keep Speak-to-Chat off</string>
@@ -42,8 +41,10 @@
     <string name="eq_title">Equalizer</string>
     <string name="eq_presets">Presets</string>
     <string name="eq_custom">Custom</string>
+    <string name="eq_slot_manual">Manual</string>
+    <string name="eq_slot">Custom %1$d</string>
     <string name="eq_curve">Your own sound</string>
-    <string name="eq_curve_body">Moving a slider switches to your own sound.</string>
+    <string name="eq_saves_to">Moving a slider saves to %1$s.</string>
     <string name="eq_flat">Flat</string>
     <string name="clear_bass">Clear Bass</string>
     <string name="clear_bass_body">More or less bass, without muddying the rest.</string>

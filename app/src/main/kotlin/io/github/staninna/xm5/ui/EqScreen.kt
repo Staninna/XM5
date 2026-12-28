@@ -35,17 +35,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.staninna.xm5.R
 import io.github.staninna.xm5.sony.SonyEq
+import io.github.staninna.xm5.sony.SonyEqs
 import kotlin.math.roundToInt
 
-/** The name of what the equalizer holds: a preset, or the user's own curve. */
+/** The name of what the equalizer holds: a preset or a slot, or the user's own curve on a headset without slots. */
 @Composable
-fun presetLabel(eq: SonyEq): String =
-    if (eq.holdsCustom) stringResource(R.string.eq_custom) else eq.presets.firstOrNull { it.first == eq.preset }?.second ?: stringResource(R.string.eq_custom)
+fun presetLabel(eq: SonyEq): String = eq.presets.firstOrNull { it.first == eq.preset }?.let { presetName(it) } ?: stringResource(R.string.eq_custom)
+
+/** A preset by the headset's name for it. The user's own slots have Sony's numbers, and the names Sony's app gives them. */
+@Composable
+fun presetName(preset: Pair<Int, String>): String = when {
+    SonyEqs.of(preset.first)?.custom != true -> preset.second
+    preset.first == MANUAL_SLOT -> stringResource(R.string.eq_slot_manual)
+    else -> stringResource(R.string.eq_slot, preset.first - MANUAL_SLOT)
+}
+
+private const val MANUAL_SLOT = 0xA0
 
 /** Sony's presets, a five-band curve of the user's own and Clear Bass, on one screen. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EqScreen(eq: SonyEq?, actions: Actions, back: () -> Unit) {
+fun EqScreen(eq: SonyEq?, slot: Int?, actions: Actions, back: () -> Unit) {
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.eq_title)) }, navigationIcon = { BackButton(back) }) },
     ) { padding ->
@@ -57,13 +67,12 @@ fun EqScreen(eq: SonyEq?, actions: Actions, back: () -> Unit) {
                 Text(stringResource(R.string.state_disconnected), style = MaterialTheme.typography.bodyLarge)
                 return@Column
             }
-            if (eq.offered.isNotEmpty()) {
+            if (eq.presets.isNotEmpty()) {
                 Text(stringResource(R.string.eq_presets), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((id, name) in eq.offered) {
-                        FilterChip(selected = !eq.holdsCustom && eq.preset == id, onClick = { actions.eqPreset(id) }, label = { Text(name) })
+                    for (p in eq.presets) {
+                        FilterChip(selected = eq.preset == p.first, onClick = { actions.eqPreset(p.first) }, label = { Text(presetName(p)) })
                     }
-                    if (eq.customizable) FilterChip(selected = eq.holdsCustom, onClick = {}, enabled = false, label = { Text(stringResource(R.string.eq_custom)) })
                 }
             }
             val gains = eq.gains
@@ -74,7 +83,13 @@ fun EqScreen(eq: SonyEq?, actions: Actions, back: () -> Unit) {
                             Text(stringResource(R.string.eq_curve), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             TextButton(onClick = { actions.eqCurve(List(gains.size) { 0 }) }) { Text(stringResource(R.string.eq_flat)) }
                         }
-                        Text(stringResource(R.string.eq_curve_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        eq.presets.firstOrNull { it.first == slot }?.let {
+                            Text(
+                                stringResource(R.string.eq_saves_to, presetName(it)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         eq.frequencies.forEachIndexed { i, hz ->
                             // Keyed by the value the headset holds, so a change from elsewhere moves the slider.

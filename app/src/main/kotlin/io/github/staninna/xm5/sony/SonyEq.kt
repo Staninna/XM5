@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // From PairFree (https://github.com/Omega-Destroyer/PairFree, GPL-3.0-or-later), commit 401e377,
 // android/protocol/src/main/kotlin/io/github/omegadestroyer/pairfree/protocol/sony/SonyEq.kt.
-// Changed for XM5: the package name.
+// Changed for XM5: the package name, and setCurve's slot, where a curve goes while a preset is held.
 
 package io.github.staninna.xm5.sony
 
@@ -86,7 +86,7 @@ public data class SonyEq(
      * keeping what is not given. Set 1 names no preset with it, as Sony's app does; set 2 names
      * the user setting the earbuds hold, or Custom as Gadgetbridge does. Null while the curve's layout is not known.
      */
-    public fun setCurve(gains: List<Int>? = null, clearBass: Int? = null): SonyOut? {
+    public fun setCurve(gains: List<Int>? = null, clearBass: Int? = null, slot: Int? = null): SonyOut? {
         val b = bands ?: return null
         if (!customizable || b.size != values.size) return null
         val max = (steps ?: DEFAULT_STEPS) - 1
@@ -102,7 +102,7 @@ public data class SonyEq(
         }
         // Set 2 writes into the user setting the earbuds hold now (a WF-1000XM6 recording: Sony's app selected A1, then wrote its bands as A1), else Custom.
         val held = preset?.takeIf { SonyEqs.of(it)?.custom == true }
-        val id = if (tableSet == 1) SONY_EQ_UNSPECIFIED else held ?: CUSTOM
+        val id = if (tableSet == 1) SONY_EQ_UNSPECIFIED else held ?: slot ?: CUSTOM
         val head = when (type) {
             TYPE_ULT -> listOf(SET, type, id, ult ?: 0, next.size)
             TYPE_CUSTOM -> listOf(SET, type, next.size)
