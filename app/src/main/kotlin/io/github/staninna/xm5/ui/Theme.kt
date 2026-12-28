@@ -2,11 +2,9 @@
 package io.github.staninna.xm5.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -15,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.unit.dp
 
 /** A deep blue scheme for when there are no wallpaper colours (previews and tools). */
 private val FallbackLight = lightColorScheme(
@@ -50,15 +47,6 @@ private val FallbackDark = darkColorScheme(
     surfaceContainerHigh = Color(0xFF282A2F),
 )
 
-/** Rounder than the baseline, in the expressive manner. */
-private val Xm5Shapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(36.dp),
-)
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Xm5Theme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
@@ -69,6 +57,6 @@ fun Xm5Theme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> U
         dark -> dynamicDarkColorScheme(context)
         else -> dynamicLightColorScheme(context)
     }
-    // The expressive theme brings the expressive motion scheme with it.
-    MaterialExpressiveTheme(colorScheme = scheme, shapes = Xm5Shapes, content = content)
+    // The expressive theme brings the expressive motion scheme with it. The shapes are Material's own.
+    MaterialExpressiveTheme(colorScheme = scheme, content = content)
 }

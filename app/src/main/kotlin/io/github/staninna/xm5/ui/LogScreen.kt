@@ -15,11 +15,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.staninna.xm5.R
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 
 /**
  * What XM5 and the headset said to each other since the app started: each message by Sony's name and its bytes,
@@ -29,7 +36,10 @@ import io.github.staninna.xm5.R
 @Composable
 fun LogScreen(lines: List<String>, actions: Actions, back: () -> Unit) {
     val list = rememberLazyListState()
-    LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.scrollToItem(lines.size - 1) }
+    // New lines pull the list along only while it is at its end: whoever scrolled up is reading.
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.drop(1).filter { !it }.collect { follow = !list.canScrollForward } }
+    LaunchedEffect(lines) { if (follow && lines.isNotEmpty()) list.scrollToItem(lines.size - 1) }
     Scaffold(
         topBar = {
             TopAppBar(

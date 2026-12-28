@@ -1,29 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.staninna.xm5.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,29 +32,64 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.staninna.xm5.R
+import io.github.staninna.xm5.sony.CodecInUse
 import io.github.staninna.xm5.sony.PowerActions
 import io.github.staninna.xm5.sony.Setting
 import io.github.staninna.xm5.sony.SettingChange
-import io.github.staninna.xm5.sony.SettingGroup
-import io.github.staninna.xm5.sony.SettingTab
-import kotlin.math.roundToInt
 
-/** Every setting the headset has beyond XM5's own cards, group by group, in the order of the tabs Sony's app uses. */
+/** One setting of the headset, as the row that fits it. */
 @Composable
-fun SettingsList(groups: List<SettingGroup>, onChange: (SettingChange) -> Unit) {
-    for (group in groups.sortedBy { SettingTab.entries.indexOf(it.tab) }) {
-        key(group.key) {
-            Text(
-                SettingLabels.group(group.key),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 8.dp, top = 8.dp),
-            )
-            Group {
-                for (setting in group.settings) {
-                    key(setting.key) { SettingRow(setting, onChange) }
+fun SettingRow(setting: Setting, shapes: ListItemShapes, onChange: (SettingChange) -> Unit) {
+    val title = SettingLabels.title(setting.key)
+    val note = SettingLabels.note(setting.key)
+    when (setting) {
+        is Setting.Toggle -> SwitchRow(title, note, setting.on, shapes, setting.enabled) { onChange(SettingChange.Toggle(setting.key, it)) }
+        is Setting.Choice ->
+            if (setting.options.size <= MOST_BUTTONS) ButtonsRow(title, note, setting, shapes, onChange) else ListRow(title, note, setting, shapes, onChange)
+        is Setting.Level -> PlainRow(shapes, trailing = { Text(setting.value.toString(), style = MaterialTheme.typography.labelLarge) }) {
+            Column {
+                Text(title)
+                note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                StepSlider(title, setting.value, setting.min, setting.max, enabled = setting.enabled) { onChange(SettingChange.Level(setting.key, it)) }
+            }
+        }
+        is Setting.Action -> ActionRow(title, note, setting, shapes) { onChange(SettingChange.Press(setting.key)) }
+        is Setting.Information -> PlainRow(shapes, body = if (setting.value == CodecInUse.OTHER) SettingLabels.option(setting.value) else setting.value) { Text(title) }
+    }
+}
+
+/** Up to three options stand side by side as connected buttons. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ButtonsRow(title: String, note: String?, setting: Setting.Choice, shapes: ListItemShapes, onChange: (SettingChange) -> Unit) {
+    // An option set elsewhere that has no button here still has to show.
+    val elsewhere = setting.value?.takeIf { it !in setting.options }?.let { SettingLabels.option(it) }
+    PlainRow(shapes) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title)
+            listOfNotNull(elsewhere, note).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            ) {
+                setting.options.forEachIndexed { i, option ->
+                    ToggleButton(
+                        checked = option == setting.value,
+                        onCheckedChange = { if (option != setting.value) onChange(SettingChange.Choice(setting.key, option)) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
+                        shapes = when (i) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            setting.options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        },
+                        colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    ) { Text(SettingLabels.option(option), textAlign = TextAlign.Center) }
                 }
             }
         }
@@ -61,89 +97,39 @@ fun SettingsList(groups: List<SettingGroup>, onChange: (SettingChange) -> Unit) 
 }
 
 @Composable
-private fun SettingRow(setting: Setting, onChange: (SettingChange) -> Unit) {
-    val title = SettingLabels.title(setting.key)
-    val note = SettingLabels.note(setting.key)
-    val colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-    when (setting) {
-        is Setting.Toggle -> ListItem(
-            headlineContent = { Text(title) },
-            supportingContent = note?.let { { Text(it) } },
-            trailingContent = { Switch(checked = setting.on, onCheckedChange = null, enabled = setting.enabled) },
-            colors = colors,
-            modifier = Modifier.toggleable(value = setting.on, enabled = setting.enabled, role = Role.Switch) {
-                onChange(SettingChange.Toggle(setting.key, it))
+private fun ListRow(title: String, note: String?, setting: Setting.Choice, shapes: ListItemShapes, onChange: (SettingChange) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    OpenRow(title, listOfNotNull(SettingLabels.option(setting.value), note).joinToString("\n"), shapes) { open = true }
+    if (open) ChoiceDialog(title, setting, onPick = { onChange(SettingChange.Choice(setting.key, it)) }, onDismiss = { open = false })
+}
+
+@Composable
+private fun ActionRow(title: String, note: String?, setting: Setting.Action, shapes: ListItemShapes, onPress: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    val label = stringResource(
+        when {
+            setting.key == PowerActions.POWER_OFF -> R.string.action_turn_off
+            setting.active -> R.string.action_stop
+            else -> R.string.action_start
+        },
+    )
+    PlainRow(
+        shapes,
+        body = note,
+        trailing = { FilledTonalButton(onClick = { if (setting.key == PowerActions.POWER_OFF) confirm = true else onPress() }) { Text(label) } },
+    ) { Text(title) }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.confirm_power_off_title)) },
+            text = { Text(stringResource(R.string.confirm_power_off_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    onPress()
+                }) { Text(stringResource(R.string.action_turn_off)) }
             },
-        )
-        is Setting.Choice -> {
-            var open by remember { mutableStateOf(false) }
-            ListItem(
-                headlineContent = { Text(title) },
-                supportingContent = { Text(listOfNotNull(SettingLabels.option(setting.value), note).joinToString("\n")) },
-                colors = colors,
-                modifier = Modifier.toggleable(value = false, role = Role.Button) { open = true },
-            )
-            if (open) ChoiceDialog(title, setting, onPick = { onChange(SettingChange.Choice(setting.key, it)) }, onDismiss = { open = false })
-        }
-        is Setting.Level -> Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Text(setting.value.toString(), style = MaterialTheme.typography.labelLarge)
-            }
-            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            // Keyed by the value the headset holds, so a change from elsewhere moves the slider.
-            key(setting.value) {
-                var v by remember { mutableFloatStateOf(setting.value.toFloat()) }
-                Slider(
-                    value = v,
-                    onValueChange = { v = it },
-                    onValueChangeFinished = { onChange(SettingChange.Level(setting.key, v.roundToInt())) },
-                    valueRange = setting.min.toFloat()..setting.max.toFloat(),
-                    steps = (setting.max - setting.min - 1).coerceAtLeast(0),
-                    enabled = setting.enabled,
-                )
-            }
-        }
-        is Setting.Action -> {
-            var confirm by remember { mutableStateOf(false) }
-            val press = { onChange(SettingChange.Press(setting.key)) }
-            ListItem(
-                headlineContent = { Text(title) },
-                supportingContent = note?.let { { Text(it) } },
-                trailingContent = {
-                    FilledTonalButton(onClick = { if (setting.key == PowerActions.POWER_OFF) confirm = true else press() }) {
-                        Text(
-                            stringResource(
-                                when {
-                                    setting.key == PowerActions.POWER_OFF -> R.string.action_turn_off
-                                    setting.active -> R.string.action_stop
-                                    else -> R.string.action_start
-                                },
-                            ),
-                        )
-                    }
-                },
-                colors = colors,
-            )
-            if (confirm) {
-                AlertDialog(
-                    onDismissRequest = { confirm = false },
-                    title = { Text(stringResource(R.string.confirm_power_off_title)) },
-                    text = { Text(stringResource(R.string.confirm_power_off_body)) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            confirm = false
-                            press()
-                        }) { Text(stringResource(R.string.action_turn_off)) }
-                    },
-                    dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } },
-                )
-            }
-        }
-        is Setting.Information -> ListItem(
-            headlineContent = { Text(title) },
-            supportingContent = { Text(SettingLabels.option(setting.value).takeIf { setting.value == io.github.staninna.xm5.sony.CodecInUse.OTHER } ?: setting.value) },
-            colors = colors,
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -169,6 +155,8 @@ private fun ChoiceDialog(title: String, setting: Setting.Choice, onPick: (String
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+private const val MOST_BUTTONS = 3

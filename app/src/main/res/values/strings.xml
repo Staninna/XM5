@@ -6,18 +6,32 @@
     <string name="percent">%1$d%%</string>
 
     <string name="setup_permission_title">Talk to your headset</string>
-    <string name="setup_permission_body">XM5 needs the Nearby devices permission to talk to your WH-1000XM5 over Bluetooth. Allow notifications too, so XM5 can show the noise cancelling switch and the battery while the headset is connected.</string>
+    <string name="setup_permission_body">XM5 needs the Nearby devices permission to reach your WH-1000XM5 over Bluetooth. Allow notifications too, and the noise buttons and the battery are there while the headset is connected.</string>
     <string name="setup_permission_button">Allow</string>
+    <string name="setup_permission_blocked">Android doesn\'t ask for the Nearby devices permission any more. Open XM5\'s page in the settings and allow it under Permissions.</string>
+    <string name="setup_permission_open">Open the settings</string>
     <string name="setup_pair_title">Pair with your WH-1000XM5</string>
-    <string name="setup_pair_body">Turn the headset on and keep it close. Android will find it and ask you to confirm. If the headset isn\'t paired with this phone yet, turn it off and hold the power button for about 5 seconds to put it in pairing mode. After that, XM5 connects by itself whenever the headset connects to your phone.</string>
+    <string name="setup_pair_body">Turn the headset on and keep it close. Android finds it and asks you to confirm. Is it new to this phone? Turn it off, then hold the power button for about 5 seconds first.</string>
     <string name="setup_pair_button">Find my headset</string>
+
+    <string name="bluetooth_off_title">Bluetooth is off</string>
+    <string name="bluetooth_off_body">Your phone reaches the headset over Bluetooth.</string>
+    <string name="bluetooth_turn_on">Turn on Bluetooth</string>
+    <string name="bluetooth_settings">Bluetooth settings</string>
 
     <string name="state_connected">Connected</string>
     <string name="state_connecting">Connecting…</string>
     <string name="state_disconnected">Not connected</string>
     <string name="disconnected_hint">Turn on your headset. XM5 connects by itself when your phone does.</string>
+    <string name="ended_not_with_phone">Your phone has no connection to the headset. Turn it on, or pick it in Bluetooth settings when it is with another device.</string>
+    <string name="ended_no_channel">The headset is with your phone, but doesn\'t answer XM5. Another app, such as Sony\'s, can be holding it.</string>
+    <string name="ended_silent">The headset stopped answering. Turning it off and on helps.</string>
+    <string name="ended_sent_away">You disconnected this phone from the headset. Pick the headset in Bluetooth settings to have it back.</string>
+    <string name="connecting_again">The headset stopped answering, so XM5 hung up and tries again.</string>
     <string name="reading_headset">Reading your headset…</string>
     <string name="connect_now">Connect now</string>
+    <string name="battery">Battery</string>
+    <string name="charging">Charging</string>
     <string name="battery_level">Battery %1$d%%</string>
     <string name="battery_charging">Battery %1$d%%, charging</string>
     <string name="firmware">firmware %1$s</string>
@@ -39,17 +53,15 @@
     <string name="stc_body">Pauses your music when you start talking.</string>
 
     <string name="eq_title">Equalizer</string>
-    <string name="eq_presets">Presets</string>
     <string name="eq_custom">Custom</string>
     <string name="eq_slot_manual">Manual</string>
     <string name="eq_slot">Custom %1$d</string>
-    <string name="eq_curve">Your own sound</string>
     <string name="eq_saves_to">Moving a slider saves to %1$s.</string>
     <string name="eq_flat">Flat</string>
     <string name="clear_bass">Clear Bass</string>
-    <string name="clear_bass_body">More or less bass, without muddying the rest.</string>
-
+    <string name="hertz">%1$d Hz</string>
+    <string name="kilohertz">%1$s kHz</string>
 
     <string name="channel_headset">Headset</string>
-    <string name="channel_headset_description">Noise cancelling and battery while the headset is connected</string>
+    <string name="channel_headset_description">Noise buttons and battery while the headset is connected</string>
 </resources>

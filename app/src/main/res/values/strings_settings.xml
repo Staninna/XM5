@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The settings list, the log and the words for every setting the session names (ui/SettingLabels.kt). -->
 <resources>
+    <string name="headset_settings">Headset settings</string>
+    <string name="headset_settings_body">Touch panel, Speak-to-Chat, buttons, power, log</string>
+    <string name="settings_disconnected">Connect the headset and its settings show here.</string>
+    <string name="group_often">Touch and talk</string>
+    <string name="group_app">XM5</string>
+    <string name="share_log">Share log</string>
+    <string name="share_log_body">Send it along when something doesn\'t work.</string>
+
     <string name="group_noise">Noise control</string>
     <string name="group_sound">Sound</string>
     <string name="group_controls">Controls</string>
@@ -75,8 +83,8 @@
     <string name="option_anc">Noise cancelling</string>
     <string name="option_ambient">Ambient sound</string>
     <string name="option_off">Off</string>
-    <string name="option_sound_quality">Prioritize sound quality</string>
-    <string name="option_stable">Prioritize a stable connection</string>
+    <string name="option_sound_quality">Sound quality</string>
+    <string name="option_stable">Stable connection</string>
     <string name="option_low_latency">Low latency</string>
     <string name="option_le_high_reliability">High reliability</string>
     <string name="option_le_low_latency">Low latency</string>

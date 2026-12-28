@@ -38,7 +38,8 @@ class FakeXm5App : Xm5App() {
         override suspend fun open(log: (String) -> Unit): OpenedLink {
             if (state == null) return real.open(log)
             delay(800)
-            if (state == "no_channel") throw IOException("read failed, socket might closed or timeout, read ret: -1")
+            // Also when it went away while the call was still going out.
+            if (state !in setOf("connected", "connecting", "silent")) throw IOException("read failed, socket might closed or timeout, read ret: -1")
             val link = if (state == "connecting") DiallingLink() else fake.link()
             link.connect()
             return OpenedLink(link, 2, "Fake")
