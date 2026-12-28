@@ -7,17 +7,20 @@ import android.companion.DevicePresenceEvent
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
+import io.github.staninna.xm5.xm5
 
 /**
  * Android calls this when the associated headset connects or disconnects (after Pairing.observe). It starts
- * [HeadsetService]; an app with a companion association may start a foreground service from the background.
+ * [HeadsetService] once the headset is connected to this phone and not only near it; an app with a companion
+ * association may start a foreground service from the background.
  * A "gone" report does not stop the service: Android also sends one while the headset is still connected (its BLE
  * side going quiet, or the association just made), which cut a working connection. When the headset really goes,
  * the control channel closes and the service stops by itself after a few tries.
  */
 class Xm5CompanionService : CompanionDeviceService() {
     private fun appeared() {
-        HeadsetService.start(this)
+        xm5?.repository?.log("Android reports the headset near")
+        xm5?.connectWhenWithPhone()
     }
 
     private fun disappeared() {

@@ -3,15 +3,39 @@ package io.github.staninna.xm5
 
 import android.app.Application
 import android.content.Context
+import io.github.staninna.xm5.bluetooth.AndroidHeadset
+import io.github.staninna.xm5.bluetooth.HeadsetAccess
+import io.github.staninna.xm5.bluetooth.awaitWithPhone
 import io.github.staninna.xm5.data.HeadsetRepository
 import io.github.staninna.xm5.data.Pairing
 import io.github.staninna.xm5.data.Settings
+import io.github.staninna.xm5.service.Connector
+import io.github.staninna.xm5.service.HeadsetService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
-/** Holds the app's few singletons, wired by hand. */
-class Xm5App : Application() {
+/** Holds the app's few singletons, wired by hand. Open for the debug build, which can put a fake headset in. */
+open class Xm5App : Application() {
     val settings: Settings by lazy { Settings(this) }
     val repository: HeadsetRepository by lazy { HeadsetRepository() }
     val pairing: Pairing by lazy { Pairing(this) }
+    open val headset: HeadsetAccess by lazy { AndroidHeadset(this, pairing) }
+
+    val scope: CoroutineScope = MainScope()
+    private var look: Job? = null
+
+    /**
+     * Starts the connection service once Android has the headset connected to this phone, and does nothing when it has
+     * not within a few seconds: no notification for a headset that is off or with another device.
+     */
+    fun connectWhenWithPhone(): Job {
+        look?.cancel()
+        return scope.launch {
+            if (headset.usable && headset.awaitWithPhone(Connector.LOOK_MS)) HeadsetService.start(this@Xm5App)
+        }.also { look = it }
+    }
 }
 
 /**

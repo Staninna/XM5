@@ -73,22 +73,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refresh() {
-        val app = xm5 ?: return
-        val connect = granted(Manifest.permission.BLUETOOTH_CONNECT)
+        val headset = xm5?.headset ?: return
         setup.value = Setup(
-            bluetoothAllowed = connect,
+            bluetoothAllowed = headset.allowed(),
             notificationsAllowed = granted(Manifest.permission.POST_NOTIFICATIONS),
-            paired = app.pairing.address() != null,
+            paired = headset.paired(),
         )
     }
 
     private fun granted(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
-    /** While the app is open it may start the service itself: the headset may have connected before XM5 was set up. */
+    /**
+     * While the app is open it connects by itself when the headset is with this phone: it may have connected before
+     * XM5 was set up.
+     */
     private fun connectIfNeeded() {
         val app = xm5 ?: return
-        val s = setup.value
-        if (s.bluetoothAllowed && s.paired && app.repository.state.value.link == Link.DISCONNECTED) HeadsetService.start(this)
+        if (app.repository.state.value.link == Link.DISCONNECTED) app.connectWhenWithPhone()
     }
 
     private val actions = object : Actions {
@@ -107,7 +108,10 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        override fun connect() = connectIfNeeded()
+        // Asked for, so the service starts even with no headset in sight: it shows that it looks, and what it found.
+        override fun connect() {
+            HeadsetService.start(this@MainActivity)
+        }
         override fun setNoiseCancelling(on: Boolean) { xm5?.repository?.control?.setNoiseCancelling(on) }
         override fun setSpeakToChat(on: Boolean) { xm5?.repository?.control?.setSpeakToChat(on) }
         override fun change(change: SettingChange) { xm5?.repository?.control?.change(change) }

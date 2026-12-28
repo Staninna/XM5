@@ -253,14 +253,6 @@ private fun StatusCard(state: LiveState, actions: Actions) {
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 if (state.link == Link.DISCONNECTED) {
-                    state.ended?.let {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            stringResource(R.string.last_ended, it),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
                     Spacer(Modifier.height(16.dp))
                     FilledTonalButton(onClick = actions::connect) { Text(stringResource(R.string.connect_now)) }
                 }

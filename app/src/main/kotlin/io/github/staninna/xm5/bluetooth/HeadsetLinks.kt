@@ -15,9 +15,14 @@ import android.os.Build
 import androidx.annotation.RequiresPermission
 import io.github.staninna.xm5.sony.SonyWire
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
@@ -46,7 +51,7 @@ object HeadsetLinks {
                 val link = SonyGattLink(context, device, log)
                 try {
                     log("LE Audio is on: Sony's GATT service, try $attempt of $GATT_TRIES")
-                    link.connect()
+                    connect(link)
                     return OpenedLink(link, 2, "LE Audio")
                 } catch (e: IOException) {
                     log("GATT failed: ${e.message}")
@@ -56,14 +61,43 @@ object HeadsetLinks {
             log("no answer over GATT; trying the serial channel")
         }
         val link = SppLink(device, service, log)
-        link.connect()
+        connect(link)
         return OpenedLink(link, tableSet, "Bluetooth Classic")
     }
 
-    /** Whether the phone's LE Audio profile has [device] connected; false before Android 13 or when the profile does not answer within 2 s. */
+    /** Opens [link], and closes it when that fails or is cancelled: dialling blocks, and only closing ends it early. */
+    private suspend fun connect(link: ControlLink) {
+        try {
+            coroutineScope {
+                val guard = launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        if (this@coroutineScope.coroutineContext.job.isCancelled) link.close()
+                    }
+                }
+                link.connect()
+                guard.cancel()
+            }
+        } catch (e: Throwable) {
+            link.close()
+            throw e
+        }
+    }
+
+    /** Whether Android has [device] connected for music, calls or LE Audio. */
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    private suspend fun leAudioConnected(context: Context, device: BluetoothDevice): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+    suspend fun connectedForAudio(context: Context, device: BluetoothDevice): Boolean =
+        profileHas(context, device, BluetoothProfile.A2DP) || profileHas(context, device, BluetoothProfile.HEADSET) || leAudioConnected(context, device)
+
+    /** Whether the phone's LE Audio profile has [device] connected; false before Android 13. */
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    private suspend fun leAudioConnected(context: Context, device: BluetoothDevice): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && profileHas(context, device, BluetoothProfile.LE_AUDIO)
+
+    /** Whether the phone's Bluetooth [wanted] profile has [device] connected; false when it does not answer within 2 s. */
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    private suspend fun profileHas(context: Context, device: BluetoothDevice, wanted: Int): Boolean {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return false
         val answer = CompletableDeferred<Boolean>()
         val listener = object : BluetoothProfile.ServiceListener {
@@ -82,7 +116,7 @@ object HeadsetLinks {
                 answer.complete(false)
             }
         }
-        if (!adapter.getProfileProxy(context, listener, BluetoothProfile.LE_AUDIO)) return false
+        if (!adapter.getProfileProxy(context, listener, wanted)) return false
         return withTimeoutOrNull(2_000) { answer.await() } ?: false
     }
 

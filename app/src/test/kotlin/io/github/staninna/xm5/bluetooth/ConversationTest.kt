@@ -5,16 +5,26 @@ import io.github.staninna.xm5.sony.SonyFrame
 import io.github.staninna.xm5.sony.SonyParser
 import io.github.staninna.xm5.sony.SonyWire
 import io.github.staninna.xm5.sony.Xm5Session
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
 
 /** A headset on the other end of the link: acknowledges what it is told to and answers from a script. */
 private class FakeHeadset(private val acknowledge: Boolean, private val answers: Map<String, List<String>> = emptyMap()) : ControlLink {
@@ -50,7 +60,56 @@ private class FakeHeadset(private val acknowledge: Boolean, private val answers:
     }
 }
 
+/** A headset that never speaks, on a channel like Android's: a read (or a write) blocks its thread until the channel closes. */
+private class DeadLink(private val writesBlock: Boolean = false) : ControlLink {
+    private val closed = CountDownLatch(1)
+    val isClosed get() = closed.count == 0L
+
+    override suspend fun connect() = Unit
+
+    override suspend fun send(frame: ByteArray) {
+        if (writesBlock) withContext(Dispatchers.IO) { block() }
+    }
+
+    override fun reads(): Flow<ByteArray> = flow<ByteArray> { block() }.flowOn(Dispatchers.IO)
+
+    private fun block() {
+        closed.await()
+        throw IOException("socket closed")
+    }
+
+    override fun close() = closed.countDown()
+}
+
 class ConversationTest {
+    private fun talkTo(link: ControlLink) = Conversation(link, Xm5Session(2), onState = {}, onSpeakToChat = {}, replyMs = 10, resends = 2)
+
+    @Test
+    fun aSilentHeadsetEndsTheConversationThoughTheReadStillWaits() = runBlocking {
+        val link = DeadLink()
+        val end = withTimeout(5_000) { runCatching { talkTo(link).run() } }
+        assertTrue("${end.exceptionOrNull()}", end.exceptionOrNull() is SilentHeadsetException)
+        assertTrue(link.isClosed)
+    }
+
+    @Test
+    fun aWriteThatNeverReturnsEndsItToo() = runBlocking {
+        val link = DeadLink(writesBlock = true)
+        val end = withTimeout(5_000) { runCatching { talkTo(link).run() } }
+        assertTrue("${end.exceptionOrNull()}", end.exceptionOrNull() is SilentHeadsetException)
+        assertTrue(link.isClosed)
+    }
+
+    @Test
+    fun stoppingTheServiceClosesTheLinkThoughTheReadStillWaits() = runBlocking {
+        val link = DeadLink()
+        val c = Conversation(link, Xm5Session(2), onState = {}, onSpeakToChat = {})
+        val run = launch { runCatching { c.run() } }
+        delay(50)
+        withTimeout(5_000) { run.cancelAndJoin() }
+        assertTrue(link.isClosed)
+    }
+
     @Test
     fun aMessageNeverAcknowledgedClosesTheChannelAfterElevenTries() = runTest {
         val link = FakeHeadset(acknowledge = false)
@@ -79,7 +138,7 @@ class ConversationTest {
         // Let the handshake play out, then end the conversation by closing the channel.
         while (readings.isEmpty()) kotlinx.coroutines.yield()
         c.enqueue(c.session.setSpeakToChat(false))
-        kotlinx.coroutines.delay(10)
+        delay(10)
         link.incoming.close()
         advanceUntilIdle()
         assertTrue(run.await().isFailure)

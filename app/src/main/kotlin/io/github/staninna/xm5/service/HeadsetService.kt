@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.staninna.xm5.service
 
-import android.Manifest
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.SystemClock
@@ -14,7 +12,9 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import io.github.staninna.xm5.bluetooth.Conversation
-import io.github.staninna.xm5.bluetooth.HeadsetLinks
+import io.github.staninna.xm5.bluetooth.SilentHeadsetException
+import io.github.staninna.xm5.bluetooth.awaitWithPhone
+import io.github.staninna.xm5.data.Ended
 import io.github.staninna.xm5.data.HeadsetControl
 import io.github.staninna.xm5.data.Link
 import io.github.staninna.xm5.data.LiveState
@@ -30,10 +30,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -48,8 +46,22 @@ class HeadsetService : Service() {
     private var loop: Job? = null
     private var conversation: Conversation? = null
     private var route: String? = null
-    private var ended: String? = null
+
+    /** When the user last told the headset to let go of this phone; the connection ends then, and stays ended. */
+    private var sentAwayAt: Long? = null
     private val watchdog = SpeakToChatWatchdog()
+
+    /** The number of the newest start, which stopSelfResult compares. */
+    @Volatile
+    private var lastStart = 0
+
+    private val connector = Connector(
+        usable = { xm5?.headset?.usable == true },
+        awaitWithPhone = { ms -> xm5?.headset?.awaitWithPhone(ms) == true },
+        talk = ::talk,
+        show = { link, ended -> publish(link, null, ended) },
+        log = { xm5?.repository?.log(it) },
+    )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -82,7 +94,10 @@ class HeadsetService : Service() {
         when (intent?.action) {
             ACTION_TOGGLE_NC -> app.repository.state.value.headset?.noiseCancelling?.let { control.setNoiseCancelling(!it) }
         }
-        if (loop?.isActive != true) loop = scope.launch { connectLoop() }
+        // Before lastStart: whoever sees the new number also finds the request.
+        if (intent?.action == null) connector.request()
+        lastStart = startId
+        if (loop?.isActive != true) loop = scope.launch { serve() }
         return START_NOT_STICKY
     }
 
@@ -91,55 +106,60 @@ class HeadsetService : Service() {
         return START_NOT_STICKY
     }
 
-    /** Connects, talks until the link drops, and tries again a few times before giving up (the headset is likely gone). */
-    private suspend fun connectLoop() {
-        val app = xm5 ?: return
-        var failures = 0
-        while (scope.isActive) {
-            val address = app.pairing.address() ?: break
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) break
-            val device = HeadsetLinks.device(this, address) ?: break
-            publish(Link.CONNECTING, null)
-            try {
-                val opened = HeadsetLinks.open(this, device) {
-                    Log.i(TAG, it)
-                    app.repository.log(it)
-                }
-                app.repository.log("connected over ${opened.route}, table set ${opened.tableSet}")
-                failures = 0
-                route = opened.route
-                val session = Xm5Session(opened.tableSet)
-                val c = Conversation(
-                    opened.link, session,
-                    onState = { publish(Link.CONNECTED, session) },
-                    onSpeakToChat = ::onSpeakToChat,
-                    log = app.repository::log,
-                )
-                conversation = c
-                publish(Link.CONNECTED, session)
-                c.run()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.i(TAG, "connection ended: ${e.javaClass.simpleName}: ${e.message}")
-                ended = e.message ?: e.javaClass.simpleName
-                app.repository.log("connection ended: $ended")
-            }
-            conversation = null
-            route = null
-            watchdog.reset()
-            publish(Link.DISCONNECTED, null)
-            failures++
-            if (failures >= MAX_FAILURES) break
-            delay(RETRY_MS * failures)
-        }
-        stopSelf()
+    /**
+     * Keeps the connection until the [connector] has nothing left to try, then stops the service. A start that comes
+     * in just then counts: its request is waiting, or stopSelfResult refuses because its number is newer.
+     */
+    private suspend fun serve() {
+        do {
+            connector.run()
+            val last = lastStart
+        } while (connector.takeRequest() || !stopSelfResult(last))
     }
 
-    private fun publish(link: Link, session: Xm5Session?) {
-        xm5?.repository?.publish(
-            LiveState(link, session?.state, route.takeIf { session != null }, ended.takeIf { link == Link.DISCONNECTED }),
-        )
+    /** Dials once, and talks until the connection ends. */
+    private suspend fun talk(): Connector.Outcome {
+        val app = xm5 ?: return Connector.Outcome(Ended.NO_CHANNEL, answered = false)
+        var session: Xm5Session? = null
+        val ended = try {
+            val opened = app.headset.open {
+                Log.i(TAG, it)
+                app.repository.log(it)
+            }
+            app.repository.log("connected over ${opened.route}, table set ${opened.tableSet}")
+            route = opened.route
+            val s = Xm5Session(opened.tableSet)
+            session = s
+            val c = Conversation(
+                opened.link, s,
+                onState = { publish(Link.CONNECTED, s) },
+                onSpeakToChat = ::onSpeakToChat,
+                log = app.repository::log,
+            )
+            conversation = c
+            publish(Link.CONNECTED, s)
+            c.run()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.i(TAG, "connection ended: ${e.javaClass.simpleName}: ${e.message}")
+            app.repository.log("connection ended: ${e.message ?: e.javaClass.simpleName}")
+            when {
+                session == null -> Ended.NO_CHANNEL
+                e is SilentHeadsetException -> Ended.SILENT
+                else -> Ended.LOST
+            }
+        }
+        conversation = null
+        route = null
+        watchdog.reset()
+        val sentAway = sentAwayAt?.let { SystemClock.elapsedRealtime() - it < SENT_AWAY_MS } == true
+        sentAwayAt = null
+        return Connector.Outcome(ended, answered = session?.state?.functionsKnown == true, sentAway)
+    }
+
+    private fun publish(link: Link, session: Xm5Session?, ended: Ended? = null) {
+        xm5?.repository?.publish(LiveState(link, session?.state, route.takeIf { session != null }, ended))
     }
 
     /** The watchdog: each Speak-to-Chat reading from the headset. */
@@ -153,6 +173,12 @@ class HeadsetService : Service() {
             send(c, c.session.setSpeakToChat(false))
             if (action.newIncident) app.settings.countTurnOff()
         }
+    }
+
+    /** The headset lists this phone by its Bluetooth name; Android does not tell apps the phone's own address. */
+    private fun isThisPhone(session: Xm5Session, address: String): Boolean {
+        val name = xm5?.headset?.phoneName() ?: return false
+        return session.state.devices?.devices?.firstOrNull { it.address == address }?.name == name
     }
 
     private fun send(c: Conversation, out: SonyOut?) {
@@ -175,7 +201,11 @@ class HeadsetService : Service() {
                 publish(Link.CONNECTED, c.session)
             }
         }
-        override fun deviceAction(action: DeviceAction, address: String) = act { it.session.deviceAction(action, address) }
+        override fun deviceAction(action: DeviceAction, address: String) = act { c ->
+            val out = c.session.deviceAction(action, address)
+            if (out != null && action in LETS_GO && isThisPhone(c.session, address)) sentAwayAt = SystemClock.elapsedRealtime()
+            out
+        }
         override fun setPairingMode(on: Boolean) = act { it.session.setPairingMode(on) }
         override fun refreshDevices() = act { it.session.devicesRequest() }
         override fun eqPreset(id: Int) = act { it.session.eqPreset(id) }
@@ -195,7 +225,8 @@ class HeadsetService : Service() {
         conversation = null
         xm5?.repository?.let {
             if (it.control === control) it.attach(null)
-            it.publish(LiveState(ended = ended))
+            // The connector already said why it stopped; only a service Android ended is still connected here.
+            if (it.state.value.link != Link.DISCONNECTED) it.publish(LiveState())
         }
         super.onDestroy()
     }
@@ -203,8 +234,10 @@ class HeadsetService : Service() {
     companion object {
         private const val TAG = "XM5"
         const val ACTION_TOGGLE_NC = "io.github.staninna.xm5.TOGGLE_NC"
-        private const val MAX_FAILURES = 4
-        private const val RETRY_MS = 3_000L
+        private const val SENT_AWAY_MS = 15_000L
+
+        /** The actions after which the headset hangs up on the device. */
+        private val LETS_GO = setOf(DeviceAction.DISCONNECT, DeviceAction.UNPAIR)
 
         /** Starts the service; false when Android does not allow it now (from the background without an exemption). */
         fun start(context: Context): Boolean = try {

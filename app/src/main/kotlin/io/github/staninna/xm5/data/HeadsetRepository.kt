@@ -14,15 +14,33 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Where the connection to the headset is. */
 enum class Link { DISCONNECTED, CONNECTING, CONNECTED }
 
+/** Why there is no connection. The details go to the log. */
+enum class Ended {
+    /** Android has no headset connected to this phone. */
+    NOT_WITH_PHONE,
+
+    /** The headset is connected to this phone, but its control channel did not open. */
+    NO_CHANNEL,
+
+    /** The headset stopped answering. */
+    SILENT,
+
+    /** The channel closed: the headset went off or out of range. */
+    LOST,
+
+    /** The user disconnected this phone from XM5's device list. */
+    SENT_AWAY,
+}
+
 /**
  * What the screens, the notification and the tile show. [headset] is null while not connected; [ended] says why the
- * last connection ended, while disconnected.
+ * last connection ended, while there is none.
  */
 data class LiveState(
     val link: Link = Link.DISCONNECTED,
     val headset: HeadsetState? = null,
     val route: String? = null,
-    val ended: String? = null,
+    val ended: Ended? = null,
 )
 
 /** What the running connection does for the screens, the notification and the tile. */

@@ -6,6 +6,9 @@ import io.github.staninna.xm5.sony.SonyNames
 import io.github.staninna.xm5.sony.SonyWire
 import io.github.staninna.xm5.sony.SonyOut
 import io.github.staninna.xm5.sony.Xm5Session
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -13,6 +16,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+
+/** The headset stopped acknowledging messages: the channel is open, but nobody answers on it. */
+class SilentHeadsetException(message: String) : IOException(message)
 
 /** A control channel to the headset: the classic serial channel, or Sony's GATT service. */
 interface ControlLink {
@@ -30,7 +36,8 @@ interface ControlLink {
 /**
  * Runs one [Xm5Session] over a [ControlLink], as PairFree's conversation loop does for Sony: one message in flight,
  * each waiting [replyMs] for its acknowledgement and sent again up to [resends] times. A message never acknowledged
- * leaves the two sides' sequence numbers in doubt, so the channel closes (an IOException), as Sony's app does.
+ * leaves the two sides' sequence numbers in doubt, so the channel closes (a [SilentHeadsetException]), as Sony's app
+ * does.
  *
  * Everything here, and every call into [session], must run on one thread (the caller's single-threaded dispatcher).
  */
@@ -51,6 +58,9 @@ class Conversation(
     private val queue = Channel<SonyOut>(Channel.UNLIMITED)
     private val acks = Channel<Unit>(Channel.CONFLATED)
 
+    /** The headset let a message go unanswered: why the channel closed. */
+    private var silent = false
+
     /** Queues [out] to send; drops what the session refuses (firmware update, test, logs). */
     fun enqueue(out: SonyOut?) {
         if (out != null && session.allowed(out)) queue.trySend(out)
@@ -60,11 +70,22 @@ class Conversation(
     suspend fun run(): Nothing {
         try {
             coroutineScope {
+                // A read waits inside Bluetooth until the headset speaks or the channel closes, and cancelling does
+                // not wake it. So the channel closes as soon as a loop fails or the service stops, which ends the read.
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        link.close()
+                    }
+                }
                 launch { readLoop() }
                 launch { pollLoop() }
                 session.start().forEach(::enqueue)
                 sendLoop()
             }
+        } catch (e: IOException) {
+            throw if (silent) SilentHeadsetException("no acknowledgement after ${resends + 1} tries") else e
         } finally {
             queue.close()
             link.close()
@@ -86,8 +107,14 @@ class Conversation(
         throw IOException("channel closed")
     }
 
-    private suspend fun sendLoop(): Nothing {
+    private suspend fun CoroutineScope.sendLoop(): Nothing {
         for (out in queue) {
+            // A write can wait inside Bluetooth just as a read can: closing the channel frees that one too.
+            val hangUp = launch {
+                delay(replyMs * (resends + 1) + HANG_UP_MARGIN_MS)
+                silent = true
+                link.close()
+            }
             val frame = session.bytes(out)
             // A stale ACK must not answer this message.
             while (acks.tryReceive().isSuccess) Unit
@@ -100,7 +127,11 @@ class Conversation(
                     break
                 }
             }
-            if (!answered) throw IOException("no acknowledgement after ${resends + 1} tries")
+            hangUp.cancel()
+            if (!answered) {
+                silent = true
+                throw IOException("no acknowledgement")
+            }
         }
         throw IOException("queue closed")
     }
@@ -114,5 +145,9 @@ class Conversation(
             session.batteryRequests().forEach(::enqueue)
             if (n % speakToChatEvery == 0) enqueue(session.speakToChatRequest())
         }
+    }
+
+    private companion object {
+        const val HANG_UP_MARGIN_MS = 1_000L
     }
 }
