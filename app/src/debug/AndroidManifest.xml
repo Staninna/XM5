@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: an application that can run on a fake headset, and the receiver adb steers it with. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:name=".fake.FakeXm5App"
+        android:label="XM5 dev"
+        tools:replace="android:name,android:label">
+
+        <!-- Only the shell holds DUMP, so no other app can steer it. -->
+        <receiver
+            android:name=".fake.FakeReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>
