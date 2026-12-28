@@ -8,6 +8,7 @@ import io.github.staninna.xm5.sony.SonyOut
 import io.github.staninna.xm5.sony.Xm5Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -52,6 +53,7 @@ class Conversation(
     private val pollMs: Long = 30_000,
     /** How many polls between two Speak-to-Chat re-reads. */
     private val speakToChatEvery: Int = 2,
+    private val deviceMs: Long = 20_000,
     /** Each message sent and received, for the log. */
     private val log: (String) -> Unit = {},
 ) {
@@ -61,15 +63,37 @@ class Conversation(
     /** The headset let a message go unanswered: why the channel closed. */
     private var silent = false
 
+    /** Where the wait for the headset's news about a device runs, while [run] does. */
+    private var waits: CoroutineScope? = null
+    private var wait: Job? = null
+    private var waitingFor: Int? = null
+
     /** Queues [out] to send; drops what the session refuses (firmware update, test, logs). */
     fun enqueue(out: SonyOut?) {
         if (out != null && session.allowed(out)) queue.trySend(out)
+        watchDevices()
+    }
+
+    /** Connecting a device takes the headset a while. It gets [deviceMs] after each sign of life to say how it went. */
+    private fun watchDevices() {
+        if (session.moving == waitingFor) return
+        waitingFor = session.moving
+        wait?.cancel()
+        wait = if (waitingFor == null) null else waits?.launch {
+            delay(deviceMs)
+            log("no news from the headset about the device for ${deviceMs / 1000} s: not waiting any longer")
+            // The time is up, so this wait must not be the one that is cancelled below.
+            wait = null
+            enqueue(session.devicesTimeout())
+            onState(session.state)
+        }
     }
 
     /** Talks over the open link until it closes; always ends with an exception, and closes the link. */
     suspend fun run(): Nothing {
         try {
             coroutineScope {
+                waits = this
                 // A read waits inside Bluetooth until the headset speaks or the channel closes, and cancelling does
                 // not wake it. So the channel closes as soon as a loop fails or the service stops, which ends the read.
                 launch(start = CoroutineStart.UNDISPATCHED) {
@@ -101,6 +125,7 @@ class Conversation(
             for (ack in fed.replies) link.send(ack)
             if (fed.acked) acks.trySend(Unit)
             session.takeOutbox().forEach(::enqueue)
+            watchDevices()
             if (fed.changed) onState(session.state)
             session.takeSpeakToChatReadings().forEach(onSpeakToChat)
         }

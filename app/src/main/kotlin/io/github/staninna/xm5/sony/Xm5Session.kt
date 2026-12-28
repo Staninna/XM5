@@ -81,7 +81,25 @@ public class Xm5Session(tableSet: Int = 2, private var lastEqSlot: Int? = null) 
     private var pairedDevices: List<PairedDevice>? = null
     private var pairingMode = false
     private var deviceFailure: String? = null
+
+    /**
+     * What the headset is doing to its devices for XM5: [action] on [address], or reading its list first (null). [then]
+     * is the device to connect after this one is let go.
+     */
+    private data class Move(val action: DeviceAction?, val address: String, val then: String? = null)
+
+    private var move: Move? = null
+
+    /** This phone's name in the headset's list, for [switchTo]. */
+    private var thisPhone: String? = null
+
+    /**
+     * Counts the steps and the signs of life of the [move], and is null while there is none. Whoever runs the session
+     * calls [devicesTimeout] when it stays the same for too long.
+     */
+    public var moving: Int? = null
         private set
+    private var steps = 0
 
     private var noise: SonyNoise? = null
     private var eq: SonyEq? = null
@@ -378,16 +396,23 @@ public class Xm5Session(tableSet: Int = 2, private var lastEqSlot: Int? = null) 
                 devicesType?.let { outbox += SonyDevices.requests(it) }
             }
             S2T2.POWER_RET_PARAM, S2T2.POWER_NTFY_PARAM, S2T2.SYSTEM_RET_PARAM, S2T2.SYSTEM_NTFY_PARAM -> readSwitch(2, p)
-            S2T2.PERI_RET_PARAM, S2T2.PERI_NTFY_PARAM -> devicesType?.let { t -> SonyDevices.readList(t, p)?.let { pairedDevices = it } }
+            S2T2.PERI_RET_PARAM, S2T2.PERI_NTFY_PARAM -> devicesType?.let { t ->
+                SonyDevices.readList(t, p)?.let {
+                    pairedDevices = it
+                    listArrived()
+                }
+            }
             S2T2.PERI_RET_STATUS, S2T2.PERI_NTFY_STATUS -> devicesType?.let { t -> SonyDevices.readPairingMode(t, p)?.let { pairingMode = it } }
             S2T2.PERI_NTFY_EXTENDED_PARAM -> devicesType?.let { t ->
                 when (val r = SonyDevices.readResult(t, p)) {
+                    is SonyDevices.Result.InProgress -> if (move != null) moving = ++steps
                     is SonyDevices.Result.Changed -> {
                         deviceFailure = r.failure
-                        outbox += SonyDevices.listRequest(t)
+                        if (!moveEnded(r)) outbox += SonyDevices.listRequest(t)
                     }
                     is SonyDevices.Result.Playing -> {
                         deviceFailure = r.failure
+                        if (move?.action == DeviceAction.PLAY) rest()
                         if (r.address != null) pairedDevices = pairedDevices?.map { it.copy(playing = it.connected && it.address == r.address) }
                         else if (r.failure == null) outbox += SonyDevices.listRequest(t)
                     }
@@ -561,7 +586,7 @@ public class Xm5Session(tableSet: Int = 2, private var lastEqSlot: Int? = null) 
             eq = eq,
             groups = groups(),
             devices = devicesType?.let {
-                DeviceList(pairedDevices.orEmpty(), pairingMode, SonyDevices.canChoosePlayer(functions2), deviceFailure)
+                DeviceList(pairedDevices.orEmpty(), pairingMode, SonyDevices.canChoosePlayer(functions2), deviceFailure, busy = move?.let { m -> m.then ?: m.address })
             },
         )
     }
@@ -572,6 +597,7 @@ public class Xm5Session(tableSet: Int = 2, private var lastEqSlot: Int? = null) 
      */
     public fun deviceAction(action: DeviceAction, address: String): SonyOut? {
         val type = devicesType ?: return null
+        if (move != null) return null
         val device = pairedDevices?.firstOrNull { it.address == address } ?: return null
         val fits = when (action) {
             DeviceAction.CONNECT -> !device.connected
@@ -580,9 +606,101 @@ public class Xm5Session(tableSet: Int = 2, private var lastEqSlot: Int? = null) 
             DeviceAction.PLAY -> device.connected && !device.playing && SonyDevices.canChoosePlayer(functions2)
         }
         if (!fits) return null
+        val out = SonyDevices.action(type, action, address) ?: return null
         deviceFailure = null
+        begin(Move(action, address))
         refresh()
-        return SonyDevices.action(type, action, address)
+        return out
+    }
+
+    /**
+     * Has the headset go to the device at [address]: connect it, or play from it when it is connected already. With
+     * both places taken it first lets go of the one that is not playing. It asks for the list first, because devices
+     * come and go on their own, and each next step waits for the headset's answer to the one before. [phone] is this
+     * phone's name in the list: XM5 never lets go of this phone itself, since the connection it asks over ends then.
+     */
+    public fun switchTo(address: String, phone: String?): SonyOut? {
+        val type = devicesType ?: return null
+        if (move != null || pairedDevices?.any { it.address == address } != true) return null
+        deviceFailure = null
+        thisPhone = phone
+        begin(Move(null, address))
+        refresh()
+        return SonyDevices.listRequest(type)
+    }
+
+    /** The headset gave no news about what it was doing for too long: stop waiting, and read the list again. */
+    public fun devicesTimeout(): SonyOut? {
+        if (move == null) return null
+        rest()
+        deviceFailure = SonyDevices.FAILED_NO_OUTCOME
+        refresh()
+        return devicesRequest()
+    }
+
+    private fun begin(next: Move) {
+        move = next
+        moving = ++steps
+    }
+
+    /** Takes the outcome of the [move], when [r] is that. True when the next step is on its way. */
+    private fun moveEnded(r: SonyDevices.Result.Changed): Boolean {
+        val m = move ?: return false
+        if (m.action != r.action || r.address != null && r.address != m.address) return false
+        rest()
+        if (r.failure != null) return false
+        // The headset says it is done. The list that follows says the same.
+        pairedDevices = if (m.action == DeviceAction.UNPAIR) pairedDevices?.filter { it.address != m.address }
+        else pairedDevices?.map { if (it.address == m.address) it.copy(connected = m.action == DeviceAction.CONNECT, playing = false) else it }
+        moveOn(DeviceAction.CONNECT, m.then ?: return false)
+        return move != null
+    }
+
+    private fun rest() {
+        move = null
+        moving = null
+    }
+
+    /** Goes on with [action] on [address] as part of a [switchTo]. */
+    private fun moveOn(action: DeviceAction, address: String, then: String? = null) {
+        val out = devicesType?.let { SonyDevices.action(it, action, address) } ?: return rest()
+        begin(Move(action, address, then))
+        outbox += out
+    }
+
+    /** A new list from the headset: it can show that what XM5 waits for is done, or be the one [switchTo] asked for. */
+    private fun listArrived() {
+        val m = move ?: return
+        val devices = pairedDevices.orEmpty()
+        val device = devices.firstOrNull { it.address == m.address }
+        when (m.action) {
+            null -> switchWith(device, devices)
+            DeviceAction.CONNECT -> if (device?.connected == true) rest()
+            // With a next one to connect, only the headset's own answer frees the place.
+            DeviceAction.DISCONNECT -> if (m.then == null && device?.connected != true) rest()
+            DeviceAction.UNPAIR -> if (device == null) rest()
+            DeviceAction.PLAY -> if (device?.playing == true) rest()
+        }
+    }
+
+    private fun switchWith(target: PairedDevice?, devices: List<PairedDevice>) {
+        val connected = devices.filter { it.connected }
+        val idle = connected.filter { !it.playing }
+        // With none playing, the choice is free, and this phone is the wrong one.
+        val drop = idle.firstOrNull { it.name != thisPhone } ?: idle.firstOrNull()
+        when {
+            target == null -> fail(SonyDevices.FAILED_CONNECT)
+            target.playing -> rest()
+            target.connected -> if (SonyDevices.canChoosePlayer(functions2)) moveOn(DeviceAction.PLAY, target.address) else fail(SonyDevices.FAILED_PLAY)
+            connected.size < PLACES -> moveOn(DeviceAction.CONNECT, target.address)
+            drop == null || drop.name == thisPhone -> fail(SonyDevices.FAILED_THIS_PHONE)
+            else -> moveOn(DeviceAction.DISCONNECT, drop.address, then = target.address)
+        }
+    }
+
+    private fun fail(failure: String) {
+        rest()
+        deviceFailure = failure
     }
 
     /** Puts the headset in pairing mode, or out of it. */
@@ -1088,6 +1206,8 @@ public class Xm5Session(tableSet: Int = 2, private var lastEqSlot: Int? = null) 
                 S2Switch("auto_volume_limited", SettingTab.SOUND, 2, f2.AUTO_VOLUME_WITH_LIMITATION, 4, SonyCommand.Set2Table2.SYSTEM_GET_PARAM, SonyCommand.Set2Table2.SYSTEM_SET_PARAM, systemT2),
             )
         }
+        /** How many devices the headset holds a connection to at once. */
+        private const val PLACES = 2
         private const val ON_V2 = 0
         private const val OFF_V2 = 1
         private const val LR_BALANCE_TYPE = 0x50

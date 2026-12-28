@@ -55,6 +55,8 @@ interface HeadsetControl {
     fun change(change: SettingChange)
     /** Connect, disconnect, forget or play from one of the headset's paired devices. */
     fun deviceAction(action: DeviceAction, address: String)
+    /** Has the headset connect to a paired device, or play from it when it is connected already. */
+    fun switchTo(address: String)
     fun setPairingMode(on: Boolean)
     fun refreshDevices()
     fun eqPreset(id: Int)

@@ -212,6 +212,7 @@ class HeadsetService : Service() {
             if (out != null && action in LETS_GO && isThisPhone(c.session, address)) sentAwayAt = SystemClock.elapsedRealtime()
             out
         }
+        override fun switchTo(address: String) = act { it.session.switchTo(address, xm5?.headset?.phoneName()) }
         override fun setPairingMode(on: Boolean) = act { it.session.setPairingMode(on) }
         override fun refreshDevices() = act { it.session.devicesRequest() }
         override fun eqPreset(id: Int) = act { it.session.eqPreset(id) }

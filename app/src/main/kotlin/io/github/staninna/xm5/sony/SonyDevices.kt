@@ -12,7 +12,22 @@ public data class PairedDevice(
     val connected: Boolean,
     /** The connected device whose sound the headset plays. */
     val playing: Boolean,
+    val kind: DeviceKind = DeviceKind.OTHER,
 )
+
+/** What a paired device is, from its Bluetooth class. */
+public enum class DeviceKind {
+    COMPUTER, PHONE, TABLET, OTHER;
+
+    public companion object {
+        /** The major class is bits 8 to 12 (1 a computer, 2 a phone), the minor class bits 2 to 7 (7 a tablet among the computers). */
+        public fun of(deviceClass: Int): DeviceKind = when (deviceClass shr 8 and 0x1F) {
+            1 -> if (deviceClass shr 2 and 0x3F == 7) TABLET else COMPUTER
+            2 -> PHONE
+            else -> OTHER
+        }
+    }
+}
 
 /** The headset's paired devices and what can be done with them. */
 public data class DeviceList(
@@ -23,6 +38,8 @@ public data class DeviceList(
     val canChoosePlayer: Boolean = false,
     /** Why the last action failed, as a [SonyDevices] failure key; null when it worked or nothing was asked yet. */
     val failure: String? = null,
+    /** The device the headset is connecting, switching to or letting go of, by address; null when it is at rest. */
+    val busy: String? = null,
 )
 
 /** What can be done with a paired device. */
@@ -33,12 +50,13 @@ public enum class DeviceAction { CONNECT, DISCONNECT, UNPAIR, PLAY }
  * keeps: 2 with each device's class of device, 0 without; 1 is the choice of the device to play from.
  *
  * - The list: PERI_GET_PARAM type, answered by RET_PARAM (and NTFY_PARAM on a change): type, a count, then per
- *   device 17 ASCII address bytes, a connection slot (0: not connected), on type 2 three class bytes, a name's length
- *   and its UTF-8 bytes; last the slot that plays.
+ *   device 17 ASCII address bytes, a connection slot (0: not connected), on type 2 the Bluetooth class of device in
+ *   three bytes, highest first, a name's length and its UTF-8 bytes; last the slot that plays.
  * - Pairing mode: PERI_GET_STATUS type, RET/NTFY_STATUS: type, mode (1: waiting for a device), enabled (0).
  *   PERI_SET_STATUS: type, mode, 0.
  * - Connect, disconnect, unpair: PERI_SET_EXTENDED_PARAM type, action (0 disconnect, 1 connect, 2 unpair), address.
- *   NTFY_EXTENDED_PARAM: type, action, result (0x00, 0x10, 0x20 success), address.
+ *   NTFY_EXTENDED_PARAM: type, action, result, address. The result's low half is 0 success, 1 an error, 2 in progress
+ *   (the outcome follows), 3 busy.
  * - Play from: PERI_SET_EXTENDED_PARAM 1, address. NTFY_EXTENDED_PARAM: 1, result (0 success), address.
  */
 public object SonyDevices {
@@ -66,6 +84,10 @@ public object SonyDevices {
     public const val FAILED_PLAY_CALL: String = "play_call"
     public const val FAILED_PLAY_NOT_CONNECTED: String = "play_not_connected"
     public const val FAILED_PLAY_ASSISTANT: String = "play_assistant"
+    /** The headset did not say how it went. */
+    public const val FAILED_NO_OUTCOME: String = "no_outcome"
+    /** Both places are taken and the one to give up is this phone, which XM5 talks to the headset over. */
+    public const val FAILED_THIS_PHONE: String = "this_phone"
 
     private val ADDRESS = Regex("^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$")
 
@@ -112,14 +134,19 @@ public object SonyDevices {
             at += ADDRESS_LENGTH
             val slot = p.u8(at)
             at += 1
-            if (type == WITH_CLASS) at += 3
+            var kind = DeviceKind.OTHER
+            if (type == WITH_CLASS) {
+                if (at + 3 > p.size) return null
+                kind = DeviceKind.of((p.u8(at) shl 16) or (p.u8(at + 1) shl 8) or p.u8(at + 2))
+                at += 3
+            }
             if (at >= p.size) return null
             val length = p.u8(at)
             at += 1
             if (at + length > p.size) return null
             val name = p.copyOfRange(at, at + length).decodeToString().trim()
             at += length
-            read += PairedDevice(address.uppercase(), name.ifEmpty { address.uppercase() }, slot != 0, false) to slot
+            read += PairedDevice(address.uppercase(), name.ifEmpty { address.uppercase() }, slot != 0, false, kind) to slot
         }
         val playing = if (at < p.size) p.u8(at) else 0
         return read.map { (d, slot) -> d.copy(playing = d.connected && slot == playing) }
@@ -133,8 +160,10 @@ public object SonyDevices {
 
     /** The result of an action, from NTFY_EXTENDED_PARAM. */
     public sealed interface Result {
+        /** The headset is at it; the outcome follows. */
+        public data class InProgress(val address: String?) : Result
         /** The list changed: read it again. A failure key when it did not work. */
-        public data class Changed(val failure: String?) : Result
+        public data class Changed(val failure: String?, val action: DeviceAction? = null, val address: String? = null) : Result
         /** The headset now plays from [address], or [failure]. */
         public data class Playing(val address: String?, val failure: String?) : Result
     }
@@ -143,8 +172,7 @@ public object SonyDevices {
         if (p.size < 3 || p.u8(0) != T2.PERI_NTFY_EXTENDED_PARAM) return null
         return when (p.u8(1)) {
             SOURCE_SWITCH -> {
-                val address = p.takeIf { it.size >= 3 + ADDRESS_LENGTH }?.copyOfRange(3, 3 + ADDRESS_LENGTH)?.decodeToString()
-                    ?.takeIf { ADDRESS.matches(it) }?.uppercase()
+                val address = p.address(3)
                 when (p.u8(2)) {
                     0 -> Result.Playing(address, null)
                     2 -> Result.Playing(null, FAILED_PLAY_CALL)
@@ -155,23 +183,30 @@ public object SonyDevices {
             }
             type -> {
                 if (p.size < 4) return null
-                val result = p.u8(3)
-                val failure = when {
-                    result and 0x0F == 0 -> null
-                    result and 0x0F == 3 -> FAILED_BUSY
-                    // In progress: the outcome follows.
-                    result and 0x0F == 2 -> return null
-                    else -> when (p.u8(2)) {
-                        CONNECT -> FAILED_CONNECT
-                        DISCONNECT -> FAILED_DISCONNECT
+                val address = p.address(4)
+                val action = when (p.u8(2)) {
+                    CONNECT -> DeviceAction.CONNECT
+                    DISCONNECT -> DeviceAction.DISCONNECT
+                    else -> DeviceAction.UNPAIR
+                }
+                val failure = when (p.u8(3) and 0x0F) {
+                    0 -> null
+                    2 -> return Result.InProgress(address)
+                    3 -> FAILED_BUSY
+                    else -> when (action) {
+                        DeviceAction.CONNECT -> FAILED_CONNECT
+                        DeviceAction.DISCONNECT -> FAILED_DISCONNECT
                         else -> FAILED_UNPAIR
                     }
                 }
-                Result.Changed(failure)
+                Result.Changed(failure, action, address)
             }
             else -> null
         }
     }
+
+    private fun ByteArray.address(at: Int): String? = takeIf { it.size >= at + ADDRESS_LENGTH }
+        ?.copyOfRange(at, at + ADDRESS_LENGTH)?.decodeToString()?.takeIf { ADDRESS.matches(it) }?.uppercase()
 
     private fun ByteArray.u8(i: Int): Int = this[i].toInt() and 0xFF
 }
