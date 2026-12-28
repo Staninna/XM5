@@ -46,6 +46,16 @@ rules below are enough to work safely.
 - The log (`HeadsetRepository.log`) is in memory only; it leaves the phone only when the user shares it.
 - No firmware updates: the files come from Sony's servers, and a failed flash can brick the headset.
 - Setting labels live in `ui/SettingLabels.kt`; a key it doesn't know shows as readable text.
+- `service/Connector.kt` decides when to connect, hang up and try again. Keep it pure Kotlin, so
+  `ConnectorTest` covers it. XM5 stays quiet while Android has no headset connected.
+- Everything Android knows about the headset goes through `bluetooth/HeadsetAccess.kt`. The debug build
+  puts `fake/FakeHeadset.kt` behind it, so each state can be seen on an emulator:
+  `adb shell am broadcast -n io.github.staninna.xm5.dev/io.github.staninna.xm5.fake.FakeReceiver --es state connected`
+  (or `connecting`, `silent`, `no_channel`, `away`, `bluetooth_off`, `unpaired`, `real`). It stays in
+  `src/debug`, out of the release.
+- The notification and the widget share their buttons (`HeadsetService.noiseIntent`), and with the tile
+  their words and icons (`service/NoiseWords.kt`).
+- New icons come from Material Symbols Rounded (Apache License 2.0); name the symbol in the file's first line.
 - Settings live in `shared_prefs/xm5_settings.xml` and go into Seedvault backups
   (`res/xml/data_extraction_rules.xml`). The CompanionDeviceManager association does not survive a
   restore; the app shows the pairing step again when there is none.
@@ -74,7 +84,10 @@ Regenerate the tables after updating the JSON:
 
     python3 -I tools/gen_sony_tables.py app/src/test/resources/sony app/src/main/kotlin/io/github/staninna/xm5/sony/SonyTables.kt
 
-`SpeakToChatWatchdog.kt`, `SonyDevices.kt`, `SonyNames.kt` and the UI and service code are XM5's own.
+`sony/SonyEq.kt` and `sony/Xm5Session.kt` carry XM5's own additions: a slot to write a curve into, and
+moving the headset to another device step by step.
+
+`SpeakToChatWatchdog.kt`, `SonyDevices.kt`, `SonyNames.kt`, `HeadsetAccess.kt` and the UI and service code are XM5's own.
 `SonyDevices.kt` (multipoint: the paired-device list, connect, disconnect, unpair, play from, pairing
 mode) follows the table 2 PERI layouts in libmdr (mos9527/SonyHeadphonesClient,
 `libmdr/include/mdr/Generated/ProtocolV2T2.hpp`, MIT); PairFree doesn't implement them.
